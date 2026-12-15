@@ -1,17 +1,70 @@
 # gsick
 
-Every word is a place. Type a word, go there, leave one mark. Marks fade after 30 days.
+**Every word is a place.** Type a word, go there, leave one mark.
 
-No accounts, no cookies. A person is their IP address: it decides their name (like `Cajewo`),
-their colour, and their one mark per channel. Posting again in a channel rewrites that mark.
+That's the whole thing. `/rain` is a place. So is `/monday`, and `/regret`, and whatever
+you just thought of. Nobody created them; they exist because words exist. Most are empty
+until someone wanders in and says something.
 
-## Run
+![The soup channel, with seven marks](screenshots/soup.png)
+
+## What it looks like
+
+Every word gets its own colours, worked out from the word itself.
+
+| | |
+| --- | --- |
+| ![The front page](screenshots/home.png) | ![A word nobody has visited yet](screenshots/empty.png) |
+| The front door: say a word. | Somewhere nobody has been yet. |
+| ![The rain channel](screenshots/rain.png) | ![The monday channel](screenshots/monday.png) |
+| `/rain` | `/monday` |
+| ![The 3am channel](screenshots/3am.png) | ![The moss channel](screenshots/moss.png) |
+| `/3am` | `/moss` |
+
+It fits on a phone too:
+
+<img src="screenshots/phone.png" alt="The soup channel on a phone" width="300">
+
+## Why it's fun
+
+- **You get one mark per word.** Not a thread, not a feed. One. Post again and you rewrite
+  it. It turns out people choose their words differently when they only get one go.
+- **Everything fades after 30 days.** Nothing here is forever, so nothing has to be
+  important. A place stays alive only as long as people keep passing through.
+- **There is nothing to join.** No accounts, no passwords, no cookies. You show up and
+  you're already someone: your address decides your name (something like `Cajewo`) and
+  your colour. You didn't pick it, and neither did anyone else.
+- **You can get lost on purpose.** Hit `space` and drift to a random place where somebody
+  has been. Or type any word and find out whether you're the first one there.
+
+There are no likes, replies, profiles or follower counts, which leaves very little to do
+except read what strangers left under a word and add your own.
+
+## Getting around
+
+| Key | What it does |
+| --- | --- |
+| `enter` | leave your mark (or rewrite it) |
+| `esc` | travel to another word |
+| `space` on an empty input | drift somewhere random |
+
+A mark holds up to 500 characters, a word up to 25. Places refresh on their own, so you
+can sit in one and watch.
+
+## Run it
+
+The short way, which keeps the data in `~/.local/share/gsick` and falls back to
+`nix develop` if Flask isn't installed:
+
+    ./run.sh                    # http://127.0.0.1:3386  (PORT=8080 ./run.sh to change)
+
+By hand:
 
     python -m venv .venv && .venv/bin/pip install -r requirements.txt
     .venv/bin/python app.py                              # development, http://127.0.0.1:3386
     .venv/bin/gunicorn -w 2 -b 127.0.0.1:3386 app:app    # production
 
-Keys: `enter` leaves a mark, `esc` travels to another word, `space` on an empty input drifts to a random channel.
+It's one Flask app and one SQLite file. There is no build step.
 
 ## Settings (environment)
 
@@ -24,7 +77,7 @@ Keys: `enter` leaves a mark, `esc` travels to another word, `space` on an empty 
 `instance/secret.key` is created on first run. Addresses are stored only as a hash keyed with it.
 If the key is lost, everyone gets a new name and can post once more in each channel.
 
-Limits are constants at the top of `core.py`.
+Limits (mark length, fade time, rate limit) are constants at the top of `core.py`.
 
 ## Admin
 
@@ -38,6 +91,8 @@ Limits are constants at the top of `core.py`.
     python admin.py unban-all
     python admin.py purge                    # drop faded marks now (also happens on its own)
     python admin.py delete-all
+
+With the run script, `./run.sh admin stats` runs the same commands against its data folder.
 
 ## Tests
 
