@@ -1,0 +1,162 @@
+import os
+import sys
+import tempfile
+from pathlib import Path
+
+os.environ["GSICK_DATA"] = tempfile.mkdtemp(prefix="gsick-test-")
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+import pytest  # noqa: E402
+
+import app as gsick  # noqa: E402
+import core  # noqa: E402
+
+
+@pytest.fixture(autouse=True)
+def clean():
+    db = core.connect()
+    for table in ("posts", "rate", "bans"):
+        db.execute(f"DELETE FROM {table}")
+    db.close()
+
+
+def client(ip="203.0.113.7"):
+    c = gsick.app.test_client()
+    c.environ_base["REMOTE_ADDR"] = ip
+    return c
+
+
+def leave(c, channel, body, **kw):
+    return c.post("/-/post", json={"channel": channel, "body": body}, **kw)
+
+
+def test_one_mark_per_person_per_channel():
+    a, b = client("203.0.113.1"), client("203.0.113.2")
+    first = leave(a, "music", "hello").get_json()
+    assert first["replaced"] is False and first["count"] == 1
+    again = leave(a, "music", "hello again").get_json()
+    assert again["replaced"] is True and again["count"] == 1
+    assert again["post"]["id"] == first["post"]["id"]
+    assert leave(b, "music", "hi").get_json()["count"] == 2
+    assert leave(a, "other", "elsewhere").get_json()["count"] == 1
+
+    seen = a.get("/-/posts/music").get_json()
+    assert [p["body"] for p in seen["posts"]] == ["hi", "hello again"]
+    assert [p["mine"] for p in seen["posts"]] == [False, True]
+
+
+def test_names_are_stable_and_addresses_are_not_stored():
+    a = client("203.0.113.1")
+    n1 = leave(a, "one", "x").get_json()["post"]["name"]
+    n2 = leave(a, "two", "x").get_json()["post"]["name"]
+    assert n1 == n2 and len(n1) == 6 and n1.isalpha() and n1[0].isupper()
+    assert leave(client("203.0.113.2"), "one", "x").get_json()["post"]["name"] != n1
+    raw = Path(core.DB_PATH).read_bytes()
+    assert b"203.0.113.1" not in raw
+
+
+def test_ipv6_is_grouped_by_slash_64():
+    a = core.identify("2001:db8:1:2::1")
+    assert a == core.identify("2001:db8:1:2:ffff::9")
+    assert a != core.identify("2001:db8:1:3::1")
+    assert core.identify("::ffff:203.0.113.1") == core.identify("203.0.113.1")
+    assert core.identify("not an ip") is None
+
+
+def test_text_is_escaped_and_cleaned():
+    c = client()
+    evil = '<script>alert(1)</script> <img src=x onerror=alert(1)> "quoted"'
+    assert leave(c, "xss", evil).status_code == 200
+    html = c.get("/xss").get_data(as_text=True)
+    assert "<script>alert" not in html and "<img" not in html
+    assert "&lt;script&gt;" in html
+
+    assert core.clean_text("a‮b\x00c​\nd\t e") == "abc d e"
+    assert core.clean_text("7" + "́" * 40) == "7́́"
+    assert core.clean_text("\ud800ok") == "ok"
+    assert leave(c, "xss", " \n​ ").get_json()["error"] == "empty"
+    assert leave(c, "xss", "x" * (core.MAX_POST + 1)).get_json()["error"] == "toobig"
+    assert leave(c, "xss", "x" * core.MAX_POST).status_code == 200
+
+
+def test_channel_names():
+    assert core.slug("Hello, World!") == "helloworld"
+    assert core.slug("../../etc/passwd") == "etcpasswd"
+    assert core.slug("ñandú") == "ñandú"
+    assert len(core.slug("a" * 100)) == core.MAX_CHANNEL
+    c = client()
+    assert c.get("/Hello!").headers["Location"].endswith("/hello")
+    assert c.get("/!!!").headers["Location"].endswith("/")
+    assert c.get("/a/b").status_code == 404
+    assert leave(c, "!!!", "x").status_code == 400
+    assert leave(c, "Mixed Case", "x").status_code == 200
+    assert c.get("/-/posts/mixedcase").get_json()["count"] == 1
+
+
+def test_bad_requests_are_refused():
+    c = client()
+    assert c.post("/-/post", data={"channel": "a", "body": "b"}).status_code == 403
+    assert c.post("/-/post", data="{}", content_type="text/plain").status_code == 403
+    assert leave(c, "a", "b", headers={"Origin": "https://evil.example"}).status_code == 403
+    assert leave(c, "a", "b", headers={"Sec-Fetch-Site": "cross-site"}).status_code == 403
+    assert leave(c, "a", "b", headers={"Origin": "http://localhost", "Sec-Fetch-Site": "same-origin"}).status_code == 200
+    assert c.post("/-/post", json=["a", "b"]).status_code == 400
+    assert c.post("/-/post", json={"channel": 1, "body": "b"}).status_code == 400
+    assert c.post("/-/post", json={"channel": "a", "body": {"x": 1}}).status_code == 400
+    assert c.post("/-/post", data="{not json", content_type="application/json").status_code == 400
+    assert leave(c, "a", "x" * 20000).status_code == 413
+    assert c.get("/-/post").status_code == 405
+    assert c.get("/-/nope").get_json() == {"error": "bad"}
+
+
+def test_rate_limit():
+    c = client()
+    for i in range(core.RATE_LIMIT):
+        assert leave(c, f"room{i}", "x").status_code == 200
+    r = leave(c, "onemore", "x")
+    assert r.status_code == 429 and r.get_json()["error"] == "toomuch"
+    assert leave(client("203.0.113.99"), "onemore", "x").status_code == 200
+
+
+def test_marks_fade():
+    c = client()
+    leave(c, "old", "soon gone")
+    db = core.connect()
+    db.execute("UPDATE posts SET ts = ts - ?", (core.TTL_MS + 1000,))
+    assert c.get("/-/posts/old").get_json() == {"posts": [], "count": 0}
+    assert "soon gone" not in c.get("/old").get_data(as_text=True)
+    assert leave(c, "old", "new").get_json()["replaced"] is False
+    db.execute("UPDATE posts SET ts = ts - ?", (core.TTL_MS + 1000,))
+    assert core.purge(db) == 1
+    assert db.execute("SELECT COUNT(*) FROM posts").fetchone()[0] == 0
+    db.close()
+
+
+def test_ban():
+    c = client()
+    post_id = leave(c, "a", "x").get_json()["post"]["id"]
+    db = core.connect()
+    author = db.execute("SELECT author FROM posts WHERE id = ?", (post_id,)).fetchone()[0]
+    db.execute("INSERT INTO bans (author) VALUES (?)", (author,))
+    db.close()
+    r = leave(c, "b", "y")
+    assert r.status_code == 403 and r.get_json()["error"] == "banned"
+    assert c.get("/a").status_code == 200
+
+
+def test_drift_and_headers():
+    c = client()
+    target = c.get("/-/drift").headers["Location"].rsplit("/", 1)[1]
+    assert target in core.WORDS
+    leave(c, "here", "x")
+    leave(c, "there", "x")
+    assert c.get("/-/drift?from=here").headers["Location"].endswith("/there")
+
+    r = c.get("/")
+    assert r.status_code == 200
+    assert "script-src 'self'" in r.headers["Content-Security-Policy"]
+    assert r.headers["X-Frame-Options"] == "DENY"
+    assert r.headers["Cache-Control"] == "no-store"
+    assert "Set-Cookie" not in r.headers
+    assert c.get("/robots.txt").get_data(as_text=True).startswith("User-agent")
+    assert c.get("/-/static/app.js").status_code == 200

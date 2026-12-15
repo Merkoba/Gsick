@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#04050a">
+<title>{{ channel or 'gsick' }}</title>
+<link rel="icon" href="{{ url_for('static', filename='icon.svg') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+<script src="{{ url_for('static', filename='app.js') }}" defer></script>
+</head>
+<body data-channel="{{ channel }}" data-hue="{{ hue }}" data-max="{{ max_post }}">
+<canvas id="sky" aria-hidden="true"></canvas>
+<div id="glow" aria-hidden="true"></div>
+
+<header class="hud">
+  <span>{% if channel %}channel <b>#{{ sig }}</b>{% else %}every word is a place{% endif %}</span>
+  <span>you are <b class="who" data-hue="{{ me.hue }}">{{ me.name }}</b></span>
+</header>
+
+<main>
+  <h1><button type="button" id="title" class="title" title="travel">{{ channel or 'gsick' }}</button></h1>
+  <p class="sub" id="sub">
+    {%- if not channel %}type a word. go there. leave a mark.
+    {%- elif count == 0 %}nobody has been here. be the first.
+    {%- elif count == 1 %}1 voice
+    {%- else %}{{ count }} voices{% endif -%}
+  </p>
+
+  <div class="field" id="field">
+    <textarea id="input" rows="1" autofocus autocomplete="off" autocapitalize="off" spellcheck="false"
+      {% if channel %}maxlength="{{ max_post }}" enterkeyhint="send"
+      placeholder="{{ 'rewrite your mark' if mine else 'leave your mark' }}" aria-label="your mark"
+      {% else %}maxlength="60" enterkeyhint="go" placeholder="say a word" aria-label="a word"{% endif %}></textarea>
+    <span class="meter" id="meter" aria-hidden="true"></span>
+  </div>
+
+  <p class="hint">
+    <span><kbd>enter</kbd> {{ 'leave your mark' if channel else 'go there' }}</span>
+    {% if channel %}<button type="button" id="h-travel"><kbd>esc</kbd> travel</button>{% endif %}
+    <button type="button" id="h-drift"><kbd>space</kbd> drift</button>
+  </p>
+  <p class="notice" id="notice" role="status" aria-live="polite"></p>
+
+  <section class="posts" id="posts" aria-label="marks">
+    {%- for p in posts %}
+    <article class="post{% if p.mine %} mine{% endif %}" data-id="{{ p.id }}" data-hue="{{ p.hue }}">
+      <h2 class="name">{{ p.name }}</h2>
+      <p class="body">{{ p.body }}</p>
+    </article>
+    {%- endfor %}
+  </section>
+</main>
+
+<footer class="hud foot">
+  <span>one mark each</span>
+  <span>everything fades in 30 days</span>
+</footer>
+
+<div class="warp" id="warp" hidden>
+  <label for="goto">travel to</label>
+  <input id="goto" type="text" maxlength="60" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="go">
+</div>
+</body>
+</html>
