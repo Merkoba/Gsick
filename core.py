@@ -16,7 +16,6 @@ BASE = Path(__file__).resolve().parent
 DATA_DIR = Path(os.environ.get("GSICK_DATA") or BASE / "instance")
 DB_PATH = DATA_DIR / "gsick.db"
 SECRET_PATH = DATA_DIR / "secret.key"
-
 MAX_POST = 500  # characters in a mark
 MAX_CHANNEL = 25  # characters in a channel name
 TTL_MS = 30 * 24 * 3600 * 1000  # marks fade after 30 days
@@ -72,6 +71,7 @@ class Identity(NamedTuple):
 
 def _secret() -> bytes:
     DATA_DIR.mkdir(mode=0o700, parents=True, exist_ok=True)
+
     try:
         fd = os.open(SECRET_PATH, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
     except FileExistsError:
@@ -85,9 +85,11 @@ def _secret() -> bytes:
             time.sleep(0.02)
 
         raise RuntimeError(f"{SECRET_PATH} is empty or cut short; delete it to make a new key")
+
     with os.fdopen(fd, "wb") as f:
         key = secrets.token_bytes(32)
         f.write(key)
+
     return key
 
 
@@ -96,39 +98,50 @@ _secret_cache = None
 
 def secret() -> bytes:
     global _secret_cache
+
     if not _secret_cache:
         _secret_cache = _secret()
+
     return _secret_cache
 
 
 def make_name(seed: bytes) -> str:
     """A pronounceable word such as Cajewo, fully determined by the seed."""
     counter = 0
+
     while True:
         b = hashlib.sha256(seed + bytes([counter])).digest()
+
         word = "".join(
             _CONSONANTS[b[2 * i] % len(_CONSONANTS)] + _VOWELS[b[2 * i + 1] % len(_VOWELS)]
             for i in range(3)
         )
+
         if not any(bad in word for bad in _UNFORTUNATE) or counter == 255:
             return word.capitalize()
+
         counter += 1
 
 
 def identify(raw_ip: str):
     """Turn a client address into an Identity, or None if it is not an address."""
+
     try:
         ip = ipaddress.ip_address((raw_ip or "").split("%")[0].strip())
     except ValueError:
         return None
+
     if ip.version == 6 and ip.ipv4_mapped:
         ip = ip.ipv4_mapped
+
     if ip.version == 6:
         # One household gets a whole /64, so that is the unit of "a person".
         canon = "6:" + format(int(ip) >> 64, "x")
     else:
         canon = "4:" + str(ip)
+
     digest = hmac.new(secret(), canon.encode(), hashlib.sha256).digest()
+
     return Identity(
         key=digest[:16].hex(),
         name=make_name(digest[16:24]),
@@ -159,21 +172,28 @@ def clean_text(raw: str) -> str:
     """One line of plain text: no control or invisible characters, no stacked marks."""
     out = []
     marks = 0
+
     for ch in unicodedata.normalize("NFC", raw):
         cat = unicodedata.category(ch)
+
         if ch.isspace() or cat[0] == "Z":
             out.append(" ")
             marks = 0
             continue
+
         if cat in ("Cc", "Cs", "Co") or (cat == "Cf" and ch != "‍"):
             continue
+
         if cat in ("Mn", "Me"):
             marks += 1
+
             if marks > 2:
                 continue
         else:
             marks = 0
+
         out.append(ch)
+
     return " ".join("".join(out).split())
 
 
@@ -217,6 +237,7 @@ def init_db() -> None:
 @contextmanager
 def write(db):
     db.execute("BEGIN IMMEDIATE")
+
     try:
         yield db
     except BaseException:
@@ -241,44 +262,56 @@ def _public(row, me_key: str) -> dict:
 
 def fetch_posts(db, channel: str, me_key: str):
     alive = now_ms() - TTL_MS
+
     rows = db.execute(
         "SELECT id, author, name, hue, body FROM posts WHERE channel = ? AND ts > ? "
         "ORDER BY ts DESC, id DESC LIMIT ?",
         (channel, alive, PAGE),
     ).fetchall()
+
     count = db.execute(
         "SELECT COUNT(*) FROM posts WHERE channel = ? AND ts > ?", (channel, alive)
     ).fetchone()[0]
+
     return [_public(r, me_key) for r in rows], count
 
 
 def leave_post(db, channel: str, ident: Identity, body: str):
     """Leave or rewrite this person's one mark. Returns (status, post, replaced)."""
     t = now_ms()
+
     with write(db):
         if db.execute("SELECT 1 FROM bans WHERE author = ?", (ident.key,)).fetchone():
             return "banned", None, False
+
         recent = db.execute(
             "SELECT COUNT(*) FROM rate WHERE author = ? AND ts > ?",
             (ident.key, t - RATE_WINDOW_MS),
         ).fetchone()[0]
+
         if recent >= RATE_LIMIT:
             return "toomuch", None, False
+
         db.execute("INSERT INTO rate (author, ts) VALUES (?, ?)", (ident.key, t))
+
         old = db.execute(
             "SELECT ts FROM posts WHERE channel = ? AND author = ?", (channel, ident.key)
         ).fetchone()
+
         replaced = old is not None and old["ts"] > t - TTL_MS
+
         db.execute(
             "INSERT INTO posts (channel, author, name, hue, body, ts) VALUES (?, ?, ?, ?, ?, ?) "
             "ON CONFLICT (channel, author) DO UPDATE SET "
             "name = excluded.name, hue = excluded.hue, body = excluded.body, ts = excluded.ts",
             (channel, ident.key, ident.name, ident.hue, body, t),
         )
+
         row = db.execute(
             "SELECT id, author, name, hue, body FROM posts WHERE channel = ? AND author = ?",
             (channel, ident.key),
         ).fetchone()
+
     return "ok", _public(row, ident.key), replaced
 
 
@@ -288,13 +321,16 @@ def random_channel(db, exclude: str = ""):
         "ORDER BY RANDOM() LIMIT 1",
         (now_ms() - TTL_MS, exclude),
     ).fetchone()
+
     return row["channel"] if row else None
 
 
 def purge(db) -> int:
     """Delete everything that has faded. Returns how many marks were removed."""
     t = now_ms()
+
     with write(db):
         gone = db.execute("DELETE FROM posts WHERE ts <= ?", (t - TTL_MS,)).rowcount
         db.execute("DELETE FROM rate WHERE ts <= ?", (t - RATE_WINDOW_MS,))
+
     return gone

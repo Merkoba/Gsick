@@ -17,12 +17,12 @@ app.config["MAX_CONTENT_LENGTH"] = 8 * 1024
 # Number of reverse proxies in front of the app. With 0 the socket address is
 # used; behind nginx/caddy set GSICK_PROXIES=1 or everyone shares one identity.
 _proxies = int(os.environ.get("GSICK_PROXIES", "0"))
+
 if _proxies:
     app.wsgi_app = ProxyFix(app.wsgi_app, x_for=_proxies, x_host=_proxies, x_proto=_proxies)
 
 core.init_db()
 core.secret()
-
 PURGE_EVERY = 600
 _last_purge = 0.0
 
@@ -35,12 +35,14 @@ CSP = (
 def db():
     if "db" not in g:
         g.db = core.connect()
+
     return g.db
 
 
 @app.teardown_appcontext
 def close_db(_exc):
     conn = g.pop("db", None)
+
     if conn is not None:
         conn.close()
 
@@ -56,8 +58,10 @@ def harden(resp):
     h["Cross-Origin-Resource-Policy"] = "same-origin"
     h["Permissions-Policy"] = "camera=(), microphone=(), geolocation=(), interest-cohort=()"
     h["X-Robots-Tag"] = "noindex, nofollow"
+
     if request.endpoint != "static":
         h["Cache-Control"] = "no-store"
+
     return resp
 
 
@@ -65,32 +69,42 @@ def harden(resp):
 def on_error(err):
     if request.path.startswith("/-/"):
         return jsonify(error="bad"), err.code
+
     return Response(f"{err.code}\n", status=err.code, mimetype="text/plain")
 
 
 def who() -> core.Identity:
     ident = core.identify(request.remote_addr or "")
+
     if ident is None:
         abort(400)
+
     return ident
 
 
 def same_origin() -> bool:
     """Your address is your identity, so other sites must not be able to post as you."""
+
     if request.mimetype != "application/json":
         return False
+
     site = request.headers.get("Sec-Fetch-Site")
+
     if site is not None and site != "same-origin":
         return False
+
     origin = request.headers.get("Origin")
+
     if origin is not None and urlsplit(origin).netloc != request.host:
         return False
+
     return True
 
 
 def page(channel: str):
     me = who()
     posts, count = core.fetch_posts(db(), channel, me.key) if channel else ([], 0)
+
     return render_template(
         "page.html",
         channel=channel,
@@ -123,18 +137,23 @@ def favicon():
 @app.get("/<string(maxlength=200):name>")
 def channel(name):
     canon = core.slug(name)
+
     if not canon:
         return redirect(url_for("home"), code=302)
+
     if canon != name:
         return redirect(url_for("channel", name=canon), code=302)
+
     return page(canon)
 
 
 @app.get("/-/posts/<string(maxlength=200):name>")
 def posts(name):
     canon = core.slug(name)
+
     if not canon:
         abort(404)
+
     items, count = core.fetch_posts(db(), canon, who().key)
     return jsonify(posts=items, count=count)
 
@@ -143,42 +162,58 @@ def posts(name):
 def drift():
     here = core.slug(request.args.get("from", ""))
     target = core.random_channel(db(), exclude=here)
+
     if target is None:
         target = secrets.choice([w for w in core.WORDS if w != here])
+
     return redirect(url_for("channel", name=target), code=302)
 
 
 @app.post("/-/post")
 def post():
     global _last_purge
+
     if not same_origin():
         return jsonify(error="bad"), 403
+
     me = who()
     data = request.get_json(silent=True)
+
     if not isinstance(data, dict):
         return jsonify(error="bad"), 400
+
     raw_channel, raw_body = data.get("channel"), data.get("body")
+
     if not isinstance(raw_channel, str) or not isinstance(raw_body, str):
         return jsonify(error="bad"), 400
+
     name = core.slug(raw_channel)
+
     if not name:
         return jsonify(error="bad"), 400
+
     body = core.clean_text(raw_body)
+
     if not body:
         return jsonify(error="empty"), 400
+
     if len(body) > core.MAX_POST:
         return jsonify(error="toobig"), 400
 
     conn = db()
+
     if time.monotonic() - _last_purge > PURGE_EVERY:
         _last_purge = time.monotonic()
         core.purge(conn)
 
     status, item, replaced = core.leave_post(conn, name, me, body)
+
     if status == "banned":
         return jsonify(error="banned"), 403
+
     if status == "toomuch":
         return jsonify(error="toomuch"), 429
+
     _, count = core.fetch_posts(conn, name, me.key)
     return jsonify(post=item, replaced=replaced, count=count)
 

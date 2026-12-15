@@ -94,11 +94,6 @@ m = "another line"
 - When implementing new functions, include a brief comment or docstring describing what the function does.
 - Avoid redundant comments that just restate obvious code; focus on making non-trivial behavior easy to understand at a glance.
 
-## Linting & Checks
-
-- Do **not** run `utils/check.sh` (or `ruff format` directly). `ruff format` can wrap single-line statements into multi-line ones (or collapse them), which can violate the vertical spacing rules above.
-- Run `utils/check2.sh` instead — it runs the same checks (`ruff check`, `mypy --strict app.py`, and `pyright`) without invoking `ruff format`.
-
 ## Sanity Checks & Pushback
 
 - If a request seems excessive, questionable, or would require a large refactor, heavy new dependencies, breaking changes, or anything otherwise drastic, **stop and warn the user first** instead of going straight ahead with it. Explain the tradeoffs, propose simpler alternatives if applicable, or ask clarifying questions to confirm before proceeding.

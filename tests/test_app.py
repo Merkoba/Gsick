@@ -15,8 +15,10 @@ import core  # noqa: E402
 @pytest.fixture(autouse=True)
 def clean():
     db = core.connect()
+
     for table in ("posts", "rate", "bans"):
         db.execute(f"DELETE FROM {table}")
+
     db.close()
 
 
@@ -39,7 +41,6 @@ def test_one_mark_per_person_per_channel():
     assert again["post"]["id"] == first["post"]["id"]
     assert leave(b, "music", "hi").get_json()["count"] == 2
     assert leave(a, "other", "elsewhere").get_json()["count"] == 1
-
     seen = a.get("/-/posts/music").get_json()
     assert [p["body"] for p in seen["posts"]] == ["hi", "hello again"]
     assert [p["mine"] for p in seen["posts"]] == [False, True]
@@ -70,7 +71,6 @@ def test_text_is_escaped_and_cleaned():
     html = c.get("/xss").get_data(as_text=True)
     assert "<script>alert" not in html and "<img" not in html
     assert "&lt;script&gt;" in html
-
     assert core.clean_text("a‮b\x00c​\nd\t e") == "abc d e"
     assert core.clean_text("7" + "́" * 40) == "7́́"
     assert core.clean_text("\ud800ok") == "ok"
@@ -111,8 +111,10 @@ def test_bad_requests_are_refused():
 
 def test_rate_limit():
     c = client()
+
     for i in range(core.RATE_LIMIT):
         assert leave(c, f"room{i}", "x").status_code == 200
+
     r = leave(c, "onemore", "x")
     assert r.status_code == 429 and r.get_json()["error"] == "toomuch"
     assert leave(client("203.0.113.99"), "onemore", "x").status_code == 200
@@ -151,7 +153,6 @@ def test_drift_and_headers():
     leave(c, "here", "x")
     leave(c, "there", "x")
     assert c.get("/-/drift?from=here").headers["Location"].endswith("/there")
-
     r = c.get("/")
     assert r.status_code == 200
     assert "script-src 'self'" in r.headers["Content-Security-Policy"]

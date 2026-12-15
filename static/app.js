@@ -7,7 +7,6 @@
   const channel = body.dataset.channel;
   const MAX = Number(body.dataset.max);
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
-
   const input = $('#input');
   const field = $('#field');
   const meter = $('#meter');
@@ -22,6 +21,7 @@
   // The stylesheet cannot be told these inline (the CSP forbids it), so set them here.
   root.style.setProperty('--h', body.dataset.hue);
   root.style.setProperty('--len', Math.max(4, [...title.textContent].length));
+
   for (const el of document.querySelectorAll('[data-hue]')) {
     if (el !== body) el.style.setProperty('--ph', el.dataset.hue);
   }
@@ -38,10 +38,12 @@
     const stars = Array.from({ length: 170 }, () => ({
       x: Math.random(), y: Math.random(), z: 0.2 + Math.random() * 0.8, p: Math.random() * TAU,
     }));
+
     const orbs = [0, 45, -60, 150].map((dh) => ({
       dh, a: Math.random() * TAU, b: Math.random() * TAU,
       s: 0.00006 + Math.random() * 0.00008, r: 0.34 + Math.random() * 0.24,
     }));
+
     let sparks = [];
     let rings = [];
 
@@ -59,8 +61,8 @@
       g.fillStyle = '#04050a';
       g.fillRect(0, 0, w, h);
       g.globalCompositeOperation = 'lighter';
-
       const big = Math.max(w, h);
+
       for (const o of orbs) {
         const x = w * (0.5 + 0.42 * Math.cos(o.a + t * o.s)) + (px - 0.5) * 70;
         const y = h * (0.42 + 0.4 * Math.sin(o.b + t * o.s * 1.3)) + (py - 0.5) * 70;
@@ -88,6 +90,7 @@
         g.arc(p.x, p.y, 1.2 + p.life * 1.8, 0, TAU);
         g.fill();
       }
+
       sparks = sparks.filter((p) => p.life > 0);
 
       for (const r of rings) {
@@ -99,8 +102,8 @@
         g.arc(r.x, r.y, r.r, 0, TAU);
         g.stroke();
       }
-      rings = rings.filter((r) => r.r < r.max * 0.985);
 
+      rings = rings.filter((r) => r.r < r.max * 0.985);
       energy *= 0.94;
       raf = reduced ? 0 : requestAnimationFrame(draw);
     }
@@ -112,6 +115,7 @@
     size();
     start();
     window.addEventListener('resize', () => { size(); if (reduced) requestAnimationFrame(draw); });
+
     document.addEventListener('visibilitychange', () => {
       if (document.hidden) { cancelAnimationFrame(raf); raf = 0; } else if (!reduced) start();
     });
@@ -120,13 +124,16 @@
       point(x, y) { px = x / w; py = y / h; },
       spark(x, y, n, h2 = hue) {
         if (reduced) return;
+
         for (let i = 0; i < n; i++) {
           const a = Math.random() * TAU, v = 0.6 + Math.random() * 2.6;
+
           sparks.push({
             x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 1.2,
             life: 1, decay: 0.012 + Math.random() * 0.025, hue: h2 + (Math.random() * 80 - 40),
           });
         }
+
         if (sparks.length > 600) sparks.splice(0, sparks.length - 600);
         energy = Math.min(1.6, energy + 0.12);
       },
@@ -153,21 +160,26 @@
     const chars = [...text];
     const start = performance.now();
     const duration = Math.min(1500, 420 + chars.length * 7);
+
     const tick = (now) => {
       if (tokens.get(el) !== token) return;
       const p = Math.min(1, (now - start) / duration);
       const shown = Math.floor(p * chars.length);
       let out = chars.slice(0, shown).join('');
+
       for (let i = shown; i < Math.min(chars.length, shown + 10); i++) {
         out += chars[i] === ' ' ? ' ' : GLYPHS[Math.floor(Math.random() * GLYPHS.length)];
       }
+
       el.textContent = out;
       if (p < 1) requestAnimationFrame(tick); else el.textContent = text;
     };
+
     requestAnimationFrame(tick);
   }
 
   let noticeTimer = 0;
+
   function say(text, bad = false) {
     notice.textContent = text;
     notice.classList.toggle('bad', bad);
@@ -187,6 +199,7 @@
     sky.ring(window.innerWidth / 2, window.innerHeight * 0.4);
     setTimeout(() => location.assign(url), reduced ? 0 : 360);
   }
+
   window.addEventListener('pageshow', () => body.classList.remove('leaving'));
 
   function travel(raw) {
@@ -200,11 +213,13 @@
   }
 
   const warpOpen = () => !warp.hidden;
+
   function openWarp() {
     warp.hidden = false;
     gotoInput.value = '';
     gotoInput.focus();
   }
+
   function closeWarp() {
     warp.hidden = true;
     input.focus();
@@ -219,10 +234,12 @@
     const id = Number(el.dataset.id);
     const text = el.querySelector('.body').textContent;
     els.set(id, { el, body: text });
+
     state.push({
       id, hue: Number(el.dataset.hue), mine: el.classList.contains('mine'),
       name: el.querySelector('.name').textContent, body: text,
     });
+
     if (!reduced) decode(el.querySelector('.name'), el.querySelector('.name').textContent);
   }
 
@@ -241,27 +258,33 @@
   function render() {
     const seen = new Set();
     let prev = null;
+
     for (const p of state) {
       let entry = els.get(p.id);
+
       if (!entry) {
         entry = { el: build(p), body: null };
         els.set(p.id, entry);
       }
+
       const { el } = entry;
       el.style.setProperty('--ph', p.hue);
       el.classList.toggle('mine', Boolean(p.mine));
       const name = el.querySelector('.name');
       if (name.textContent !== p.name && entry.body !== null) name.textContent = p.name;
       if (entry.body === null) decode(name, p.name);
+
       if (entry.body !== p.body) {
         entry.body = p.body;
         decode(el.querySelector('.body'), p.body);
       }
+
       const want = prev ? prev.nextElementSibling : list.firstElementChild;
       if (want !== el) list.insertBefore(el, want);
       prev = el;
       seen.add(p.id);
     }
+
     for (const [id, entry] of els) {
       if (!seen.has(id)) { entry.el.remove(); els.delete(id); }
     }
@@ -280,11 +303,13 @@
 
   let busy = false;
   let sent = 0; // counts marks left, so a refresh that started earlier can be dropped
+
   async function send() {
     const text = input.value.trim();
     if (!text || busy) return;
     busy = true;
     field.classList.add('sending');
+
     try {
       const res = await fetch('/-/post', {
         method: 'POST',
@@ -293,7 +318,9 @@
         credentials: 'omit',
         cache: 'no-store',
       });
+
       const data = await res.json().catch(() => ({}));
+
       if (res.ok && data.post) {
         sent++;
         input.value = '';
@@ -322,6 +349,7 @@
   async function refresh() {
     if (!channel || busy || document.hidden) return;
     const before = sent;
+
     try {
       const res = await fetch('/-/posts/' + encodeURIComponent(channel), { credentials: 'omit', cache: 'no-store' });
       if (!res.ok) return;
@@ -332,6 +360,7 @@
       setCount(data.count);
     } catch { /* the next tick will try again */ }
   }
+
   if (channel) setInterval(refresh, 20000);
 
   // ---------------------------------------------------------------- input
@@ -346,6 +375,7 @@
   }
 
   let chargeTimer = 0;
+
   input.addEventListener('input', () => {
     grow();
     const r = field.getBoundingClientRect();
@@ -361,23 +391,29 @@
       if (warpOpen()) closeWarp(); else if (channel) openWarp(); else input.focus();
       return;
     }
+
     if (e.isComposing || e.ctrlKey || e.metaKey || e.altKey) return;
     const active = document.activeElement;
+
     if (warpOpen()) {
       if (e.key === 'Enter') { e.preventDefault(); travel(gotoInput.value); }
       return;
     }
+
     if (active instanceof HTMLButtonElement && (e.key === 'Enter' || e.key === ' ')) return;
+
     if (e.key === 'Enter' && active === input) {
       e.preventDefault();
       if (channel) send(); else travel(input.value);
       return;
     }
+
     if (e.key === ' ' && input.value === '') {
       e.preventDefault();
       drift();
       return;
     }
+
     if (e.key.length === 1 && active !== input) input.focus();
   });
 
@@ -390,16 +426,20 @@
 
   if (matchMedia('(hover: hover) and (pointer: fine)').matches && !reduced) {
     let tilted = null;
+
     window.addEventListener('pointermove', (e) => {
       sky.point(e.clientX, e.clientY);
       glow.classList.add('on');
       glow.style.transform = `translate3d(${e.clientX}px, ${e.clientY}px, 0)`;
       const card = e.target instanceof Element ? e.target.closest('.post') : null;
+
       if (tilted && tilted !== card) {
         tilted.style.removeProperty('--rx');
         tilted.style.removeProperty('--ry');
       }
+
       tilted = card;
+
       if (card) {
         const r = card.getBoundingClientRect();
         const x = (e.clientX - r.left) / r.width - 0.5;
