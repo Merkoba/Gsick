@@ -160,3 +160,26 @@ def test_drift_and_headers():
     assert "Set-Cookie" not in r.headers
     assert c.get("/robots.txt").get_data(as_text=True).startswith("User-agent")
     assert c.get("/-/static/app.js").status_code == 200
+
+
+def test_slug_is_its_own_slug():
+    # Dropping the hyphen lets the two Korean letters combine into one syllable.
+    for raw in ["ᄀ-ᅡ", "Hello, World!", "İstanbul", "Straße", "x" * 300]:
+        once = core.slug(raw)
+        assert core.slug(once) == once
+
+    assert leave(client(), "ᄀ-ᅡ", "hi").status_code == 200
+    assert client().get("/" + core.slug("ᄀ-ᅡ")).status_code == 200
+
+
+def test_secret_key_cut_short_is_refused(tmp_path, monkeypatch):
+    monkeypatch.setattr(core, "DATA_DIR", tmp_path)
+    monkeypatch.setattr(core, "SECRET_PATH", tmp_path / "secret.key")
+    monkeypatch.setattr(core.time, "sleep", lambda _s: None)
+    (tmp_path / "secret.key").write_bytes(b"")
+
+    with pytest.raises(RuntimeError):
+        core._secret()
+
+    (tmp_path / "secret.key").unlink()
+    assert len(core._secret()) == 32 and core._secret() == core._secret()

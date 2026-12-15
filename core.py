@@ -75,7 +75,16 @@ def _secret() -> bytes:
     try:
         fd = os.open(SECRET_PATH, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
     except FileExistsError:
-        return SECRET_PATH.read_bytes()
+        # Another worker may have created the file and not written it yet.
+        for _ in range(50):
+            key = SECRET_PATH.read_bytes()
+
+            if len(key) >= 32:
+                return key
+
+            time.sleep(0.02)
+
+        raise RuntimeError(f"{SECRET_PATH} is empty or cut short; delete it to make a new key")
     with os.fdopen(fd, "wb") as f:
         key = secrets.token_bytes(32)
         f.write(key)
@@ -131,8 +140,19 @@ def identify(raw_ip: str):
 
 def slug(raw: str) -> str:
     """Channel names are just letters and digits: 'Hello, World!' -> 'helloworld'."""
-    s = unicodedata.normalize("NFKC", raw[:200]).casefold()
-    return "".join(ch for ch in s if ch.isalnum())[:MAX_CHANNEL]
+    s = raw[:200]
+
+    # Repeat until nothing changes: dropping a character can let its neighbours
+    # combine, and a name that is not its own slug would never stop redirecting.
+    for _ in range(5):
+        prev = s
+        s = unicodedata.normalize("NFKC", s).casefold()
+        s = "".join(ch for ch in s if ch.isalnum())[:MAX_CHANNEL]
+
+        if s == prev:
+            break
+
+    return s
 
 
 def clean_text(raw: str) -> str:
@@ -176,12 +196,22 @@ def connect() -> sqlite3.Connection:
 
 
 def init_db() -> None:
-    db = connect()
-    try:
-        db.execute("PRAGMA journal_mode = WAL")
-        db.executescript(SCHEMA)
-    finally:
-        db.close()
+    # Several workers start at once, and switching a new database to WAL does
+    # not wait for the lock the way ordinary statements do. So retry.
+    for attempt in range(50):
+        db = connect()
+
+        try:
+            db.execute("PRAGMA journal_mode = WAL")
+            db.executescript(SCHEMA)
+            return
+        except sqlite3.OperationalError as err:
+            if "locked" not in str(err) or attempt == 49:
+                raise
+
+            time.sleep(0.1)
+        finally:
+            db.close()
 
 
 @contextmanager
@@ -190,7 +220,10 @@ def write(db):
     try:
         yield db
     except BaseException:
-        db.execute("ROLLBACK")
+        # Some errors have already rolled the transaction back.
+        if db.in_transaction:
+            db.execute("ROLLBACK")
+
         raise
     else:
         db.execute("COMMIT")

@@ -279,6 +279,7 @@
   };
 
   let busy = false;
+  let sent = 0; // counts marks left, so a refresh that started earlier can be dropped
   async function send() {
     const text = input.value.trim();
     if (!text || busy) return;
@@ -294,6 +295,7 @@
       });
       const data = await res.json().catch(() => ({}));
       if (res.ok && data.post) {
+        sent++;
         input.value = '';
         input.placeholder = 'rewrite your mark';
         grow();
@@ -319,11 +321,12 @@
 
   async function refresh() {
     if (!channel || busy || document.hidden) return;
+    const before = sent;
     try {
       const res = await fetch('/-/posts/' + encodeURIComponent(channel), { credentials: 'omit', cache: 'no-store' });
       if (!res.ok) return;
       const data = await res.json();
-      if (busy || !Array.isArray(data.posts)) return;
+      if (busy || sent !== before || !Array.isArray(data.posts)) return;
       state = data.posts;
       render();
       setCount(data.count);
