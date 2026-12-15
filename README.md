@@ -8,8 +8,8 @@ their colour, and their one mark per channel. Posting again in a channel rewrite
 ## Run
 
     python -m venv .venv && .venv/bin/pip install -r requirements.txt
-    .venv/bin/python app.py                              # development, http://127.0.0.1:5000
-    .venv/bin/gunicorn -w 2 -b 127.0.0.1:8000 app:app    # production
+    .venv/bin/python app.py                              # development, http://127.0.0.1:3386
+    .venv/bin/gunicorn -w 2 -b 127.0.0.1:3386 app:app    # production
 
 Keys: `enter` leaves a mark, `esc` travels to another word, `space` on an empty input drifts to a random channel.
 
