@@ -66,11 +66,124 @@ By hand:
 
 It's one Flask app and one SQLite file. There is no build step.
 
+## Host it
+
+The usual setup is gunicorn listening on localhost, kept alive by systemd, with a web
+server in front for HTTPS. The examples assume the code is in `/home/joe/gsick`, runs as
+the user `joe`, and is served at `gsick.example.com`; change those to suit.
+
+### 1. Install
+
+    git clone <this repo> /home/joe/gsick && cd /home/joe/gsick
+    python3 -m venv venv && venv/bin/pip install -r requirements.txt
+
+### 2. The service
+
+Save this as `/etc/systemd/system/gsick.service`:
+
+    [Unit]
+    Description=gsick (gunicorn)
+    After=network.target
+
+    [Service]
+    User=joe
+    WorkingDirectory=/home/joe/gsick
+    Environment=GSICK_PROXIES=1
+    ExecStart=/home/joe/gsick/venv/bin/python -m gunicorn -w 4 -b 127.0.0.1:3386 app:app
+    Restart=on-failure
+    TimeoutStopSec=3
+
+    [Install]
+    WantedBy=multi-user.target
+
+Then start it, now and on every boot:
+
+    sudo systemctl daemon-reload
+    sudo systemctl enable --now gsick
+
+Things that are easy to get wrong:
+
+- **`GSICK_PROXIES=1` is not optional behind a web server.** Without it every visitor looks
+  like the web server itself, so everyone gets the same name and overwrites each other's
+  marks. It goes on its own `Environment=` line; systemd does not understand
+  `VAR=value command`.
+- **Set `User=`.** Without it the service runs as root.
+- **The data lives in `/home/joe/gsick/instance`** (the database and `secret.key`), because
+  the service does not go through `run.sh`. Back that folder up. To keep it elsewhere, add
+  `Environment=GSICK_DATA=/some/path` and make sure the user can write there.
+- **Keep gunicorn on `127.0.0.1`.** If it were reachable directly while `GSICK_PROXIES=1`,
+  visitors could claim any address they liked.
+
+### 3. The web server
+
+Pick one. Each of these passes the visitor's real address along in `X-Forwarded-For`,
+which is what `GSICK_PROXIES=1` tells the app to trust.
+
+**Apache** (needs `sudo a2enmod proxy proxy_http ssl headers`):
+
+    <VirtualHost *:443>
+        ServerName gsick.example.com
+        SSLEngine on
+        SSLCertificateFile /path/to/fullchain.crt
+        SSLCertificateKeyFile /path/to/private.key
+        ProxyPreserveHost On
+        RequestHeader set X-Forwarded-Proto "https"
+        ProxyPass / http://127.0.0.1:3386/
+        ProxyPassReverse / http://127.0.0.1:3386/
+        ErrorLog ${APACHE_LOG_DIR}/error.log
+        CustomLog ${APACHE_LOG_DIR}/access.log combined
+    </VirtualHost>
+
+**nginx:**
+
+    server {
+        listen 443 ssl;
+        server_name gsick.example.com;
+        ssl_certificate /path/to/fullchain.crt;
+        ssl_certificate_key /path/to/private.key;
+
+        location / {
+            proxy_pass http://127.0.0.1:3386;
+            proxy_set_header Host $host;
+            proxy_set_header X-Forwarded-For $remote_addr;
+            proxy_set_header X-Forwarded-Host $host;
+            proxy_set_header X-Forwarded-Proto $scheme;
+        }
+    }
+
+**Caddy** (gets its own certificate and sets the headers by itself):
+
+    gsick.example.com {
+        reverse_proxy 127.0.0.1:3386
+    }
+
+If there is another proxy in front of that one (a CDN such as Cloudflare, or a load
+balancer), count it too: `GSICK_PROXIES=2`.
+
+### 4. Check it
+
+Open the site from two different networks, say a computer and a phone on mobile data.
+You should get **two different names**. If both show the same name, the app is not seeing
+real addresses: check that `GSICK_PROXIES` is set (`systemctl show gsick -p Environment`)
+and that the service was restarted afterwards.
+
+Two people on the same home or office network do share a name. That is on purpose: an
+address is a person here.
+
+### Updating and admin
+
+    cd /home/joe/gsick && git pull && sudo systemctl restart gsick
+    cd /home/joe/gsick && venv/bin/python admin.py stats     # same data folder as the service
+    journalctl -u gsick -f                                   # logs
+
+If you set `GSICK_DATA` in the service, set it for `admin.py` as well, or it will look at
+an empty database.
+
 ## Settings (environment)
 
 - `GSICK_PROXIES`: number of reverse proxies in front of the app (default `0`).
-  **Set this to `1` behind nginx or caddy.** Otherwise every visitor appears to come from the
-  proxy's address, shares one name, and the whole site gets one mark per channel.
+  **Set this to `1` behind Apache, nginx or Caddy.** Otherwise every visitor appears to come
+  from the proxy's address, shares one name, and the whole site gets one mark per channel.
   Leave it at `0` if the app is reached directly, or visitors could fake their address.
 - `GSICK_DATA`: where the database and secret key live (default `./instance`).
 
