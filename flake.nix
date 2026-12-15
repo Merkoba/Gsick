@@ -13,6 +13,7 @@
         default = pkgs.mkShell {
           packages = [
             (pkgs.python3.withPackages (ps: [ ps.flask ps.gunicorn ps.pytest ]))
+            pkgs.ruff
           ];
         };
       });

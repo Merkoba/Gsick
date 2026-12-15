@@ -42,3 +42,8 @@ Limits are constants at the top of `core.py`.
 ## Tests
 
     pip install pytest && python -m pytest tests
+
+## Lint
+
+    ./scripts/check.sh          # ruff, with the rules in ruff.toml
+    ./scripts/check.sh --fix    # also apply the safe fixes

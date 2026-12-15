@@ -6,10 +6,10 @@ from pathlib import Path
 os.environ["GSICK_DATA"] = tempfile.mkdtemp(prefix="gsick-test-")
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-import pytest  # noqa: E402
+import pytest
 
-import app as gsick  # noqa: E402
-import core  # noqa: E402
+import app as gsick
+import core
 
 
 @pytest.fixture(autouse=True)
@@ -35,9 +35,11 @@ def leave(c, channel, body, **kw):
 def test_one_mark_per_person_per_channel():
     a, b = client("203.0.113.1"), client("203.0.113.2")
     first = leave(a, "music", "hello").get_json()
-    assert first["replaced"] is False and first["count"] == 1
+    assert first["replaced"] is False
+    assert first["count"] == 1
     again = leave(a, "music", "hello again").get_json()
-    assert again["replaced"] is True and again["count"] == 1
+    assert again["replaced"] is True
+    assert again["count"] == 1
     assert again["post"]["id"] == first["post"]["id"]
     assert leave(b, "music", "hi").get_json()["count"] == 2
     assert leave(a, "other", "elsewhere").get_json()["count"] == 1
@@ -50,7 +52,10 @@ def test_names_are_stable_and_addresses_are_not_stored():
     a = client("203.0.113.1")
     n1 = leave(a, "one", "x").get_json()["post"]["name"]
     n2 = leave(a, "two", "x").get_json()["post"]["name"]
-    assert n1 == n2 and len(n1) == 6 and n1.isalpha() and n1[0].isupper()
+    assert n1 == n2
+    assert len(n1) == 6
+    assert n1.isalpha()
+    assert n1[0].isupper()
     assert leave(client("203.0.113.2"), "one", "x").get_json()["post"]["name"] != n1
     raw = Path(core.DB_PATH).read_bytes()
     assert b"203.0.113.1" not in raw
@@ -69,7 +74,8 @@ def test_text_is_escaped_and_cleaned():
     evil = '<script>alert(1)</script> <img src=x onerror=alert(1)> "quoted"'
     assert leave(c, "xss", evil).status_code == 200
     html = c.get("/xss").get_data(as_text=True)
-    assert "<script>alert" not in html and "<img" not in html
+    assert "<script>alert" not in html
+    assert "<img" not in html
     assert "&lt;script&gt;" in html
     assert core.clean_text("a‮b\x00c​\nd\t e") == "abc d e"
     assert core.clean_text("7" + "́" * 40) == "7́́"
@@ -116,7 +122,8 @@ def test_rate_limit():
         assert leave(c, f"room{i}", "x").status_code == 200
 
     r = leave(c, "onemore", "x")
-    assert r.status_code == 429 and r.get_json()["error"] == "toomuch"
+    assert r.status_code == 429
+    assert r.get_json()["error"] == "toomuch"
     assert leave(client("203.0.113.99"), "onemore", "x").status_code == 200
 
 
@@ -142,7 +149,8 @@ def test_ban():
     db.execute("INSERT INTO bans (author) VALUES (?)", (author,))
     db.close()
     r = leave(c, "b", "y")
-    assert r.status_code == 403 and r.get_json()["error"] == "banned"
+    assert r.status_code == 403
+    assert r.get_json()["error"] == "banned"
     assert c.get("/a").status_code == 200
 
 
@@ -183,4 +191,5 @@ def test_secret_key_cut_short_is_refused(tmp_path, monkeypatch):
         core._secret()
 
     (tmp_path / "secret.key").unlink()
-    assert len(core._secret()) == 32 and core._secret() == core._secret()
+    assert len(core._secret()) == 32
+    assert core._secret() == core._secret()

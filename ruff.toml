@@ -51,3 +51,5 @@ exclude = [
 
 [lint.per-file-ignores]
 "tests/*.py" = ["assert"]
+# admin.py is a command-line tool: printing is how it reports.
+"admin.py" = ["print"]

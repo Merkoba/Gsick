@@ -24,7 +24,9 @@ if _proxies:
 core.init_db()
 core.secret()
 PURGE_EVERY = 600
-_last_purge = 0.0
+
+# Kept in a dict so the post handler can update it without a `global` statement.
+purge_state = {"last": 0.0}
 
 CSP = (
     "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; "
@@ -94,11 +96,7 @@ def same_origin() -> bool:
         return False
 
     origin = request.headers.get("Origin")
-
-    if origin is not None and urlsplit(origin).netloc != request.host:
-        return False
-
-    return True
+    return origin is None or urlsplit(origin).netloc == request.host
 
 
 def page(channel: str):
@@ -171,8 +169,6 @@ def drift():
 
 @app.post("/-/post")
 def post():
-    global _last_purge
-
     if not same_origin():
         return jsonify(error="bad"), 403
 
@@ -202,8 +198,8 @@ def post():
 
     conn = db()
 
-    if time.monotonic() - _last_purge > PURGE_EVERY:
-        _last_purge = time.monotonic()
+    if time.monotonic() - purge_state["last"] > PURGE_EVERY:
+        purge_state["last"] = time.monotonic()
         core.purge(conn)
 
     status, item, replaced = core.leave_post(conn, name, me, body)

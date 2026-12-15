@@ -1,5 +1,6 @@
 """Storage, identity and text rules. Shared by the web app and the admin script."""
 
+import functools
 import hashlib
 import hmac
 import ipaddress
@@ -84,7 +85,7 @@ def _secret() -> bytes:
 
             time.sleep(0.02)
 
-        raise RuntimeError(f"{SECRET_PATH} is empty or cut short; delete it to make a new key")
+        raise RuntimeError(f"{SECRET_PATH} is empty or cut short; delete it to make a new key") from None
 
     with os.fdopen(fd, "wb") as f:
         key = secrets.token_bytes(32)
@@ -93,16 +94,10 @@ def _secret() -> bytes:
     return key
 
 
-_secret_cache = None
-
-
+@functools.cache
 def secret() -> bytes:
-    global _secret_cache
-
-    if not _secret_cache:
-        _secret_cache = _secret()
-
-    return _secret_cache
+    """The key that addresses are hashed with, read from disk once per process."""
+    return _secret()
 
 
 def make_name(seed: bytes) -> str:

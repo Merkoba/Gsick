@@ -2,6 +2,7 @@
 # ./run.sh                 start the site on http://127.0.0.1:3386  (PORT=8080 ./run.sh to change)
 # ./run.sh admin stats     run an admin command against the same data
 # ./run.sh test            run the tests
+# ./scripts/check.sh       lint with ruff (--fix to apply safe fixes)
 set -euo pipefail
 cd "$(dirname "$(readlink -f "$0")")"
 
