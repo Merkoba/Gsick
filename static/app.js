@@ -572,7 +572,7 @@
   reticle.append(reticleTo);
   body.append(reticle);
   let aimed = ''; // what the reticle is framing right now, '' when it is hidden
-  let locked = false; // a click landed, so the reticle holds until the page is left
+  let locked = false; // a click landed, so the reticle stays hidden until the page is left
 
   // The text node and offset the browser would put a caret at for a viewport point.
   function caretAt(x, y) {
@@ -657,7 +657,7 @@
     const url = '/' + encodeURIComponent(hit.place);
     if (e.ctrlKey || e.metaKey || e.shiftKey) { window.open(url, '_blank', 'noopener'); return; }
     if (hit.place === channel) { say('you are already here'); return; }
-    aim(hit);
+    aim(null);
     locked = true;
     reticle.classList.add('lock');
     leave(url);

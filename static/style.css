@@ -413,7 +413,9 @@ kbd {
     translate .16s var(--ease), width .16s var(--ease), height .16s var(--ease);
 }
 #reticle.on { opacity: 1; scale: 1; }
-#reticle.lock { scale: .9; background-color: hsl(var(--ph, var(--h)) 100% 70% / .22); }
+
+/* a click takes the reticle away at once, with no fade, and it stays gone while the page is left */
+#reticle.lock { opacity: 0; transition: none; }
 
 /* the label lands on the next line of the mark, so it gets a solid plate to stay readable */
 #reticle span {
