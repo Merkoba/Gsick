@@ -156,9 +156,28 @@
 
   const URL_RE = /https?:\/\/[^\s<>"'`]+/gi;
 
+  // The YouTube video an address points at, or '' if it is not one. core.py has a twin.
+  function videoId(url) {
+    let u;
+    try { u = new URL(url); } catch { return ''; }
+    const host = u.hostname.toLowerCase().replace(/^(www|m|music)\./, '');
+    let id = '';
+
+    if (host === 'youtu.be') {
+      id = u.pathname.slice(1).split('/')[0];
+    } else if (host === 'youtube.com' || host === 'youtube-nocookie.com') {
+      id = u.pathname === '/watch'
+        ? u.searchParams.get('v') || ''
+        : u.pathname.match(/^\/(?:shorts|embed|live|v)\/([^/]+)/)?.[1] || '';
+    }
+
+    return /^[A-Za-z0-9_-]{11}$/.test(id) ? id : '';
+  }
+
   // Write a mark into el as plain text, wrapping each http(s) address in a link.
   // Everything goes in through text nodes and textContent, never as markup.
-  function linkify(el, text) {
+  // `videos` maps YouTube ids to titles; those links show the title and play in the card.
+  function linkify(el, text, videos = {}) {
     el.textContent = '';
     let last = 0;
 
@@ -172,6 +191,15 @@
       a.textContent = url;
       a.target = '_blank';
       a.rel = 'noopener noreferrer nofollow';
+      const id = videoId(url);
+
+      if (id && Object.hasOwn(videos, id)) {
+        a.className = 'video';
+        a.dataset.video = id;
+        a.textContent = videos[id];
+        a.title = url;
+      }
+
       el.append(text.slice(last, m.index), a);
       last = m.index + url.length;
     }
@@ -272,13 +300,15 @@
   for (const el of list.querySelectorAll('.post')) {
     const id = Number(el.dataset.id);
     const text = el.querySelector('.body').textContent;
-    linkify(el.querySelector('.body'), text);
+    let videos = {};
+    try { videos = JSON.parse(el.dataset.videos || '{}'); } catch { videos = {}; }
+    linkify(el.querySelector('.body'), text, videos);
     el.append(copier());
     els.set(id, { el, body: text });
 
     state.push({
       id, hue: Number(el.dataset.hue), mine: el.classList.contains('mine'),
-      name: el.querySelector('.name').textContent, body: text,
+      name: el.querySelector('.name').textContent, body: text, videos,
     });
 
     if (!reduced) decode(el.querySelector('.name'), el.querySelector('.name').textContent);
@@ -337,6 +367,37 @@
     copied.set(btn, timer);
   });
 
+  // A video link plays inside its own card: the first click opens the player under the
+  // mark, the next one closes it. Nothing is loaded from YouTube until that first click.
+  list.addEventListener('click', (e) => {
+    const link = e.target instanceof Element ? e.target.closest('a.video') : null;
+
+    // With a modifier key it stays an ordinary link and opens YouTube in a new tab.
+    if (!link || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+
+    e.preventDefault();
+    const card = link.closest('.post');
+    const open = card.querySelector('.player');
+    const same = open?.dataset.video === link.dataset.video;
+    open?.remove();
+    for (const a of card.querySelectorAll('a.video.playing')) a.classList.remove('playing');
+    if (same) return;
+    const frame = document.createElement('iframe');
+    frame.className = 'player';
+    frame.dataset.video = link.dataset.video;
+    frame.title = link.textContent;
+    frame.allow = 'autoplay; encrypted-media; picture-in-picture; fullscreen';
+    frame.allowFullscreen = true;
+
+    // The page itself sends no referrer anywhere, but YouTube refuses to play without
+    // one. This gives it the site's origin only, never the word being visited.
+    frame.referrerPolicy = 'strict-origin';
+
+    frame.src = `https://www.youtube-nocookie.com/embed/${link.dataset.video}?autoplay=1`;
+    card.querySelector('.body').after(frame);
+    link.classList.add('playing');
+  });
+
   function build(p) {
     const el = document.createElement('article');
     el.className = 'post arrive';
@@ -370,7 +431,8 @@
 
       if (entry.body !== p.body) {
         entry.body = p.body;
-        decode(el.querySelector('.body'), p.body, linkify);
+        el.querySelector('.player')?.remove();
+        decode(el.querySelector('.body'), p.body, (target, final) => linkify(target, final, p.videos || {}));
       }
 
       const want = prev ? prev.nextElementSibling : list.firstElementChild;

@@ -3,15 +3,20 @@
 import functools
 import hashlib
 import hmac
+import http.client
 import ipaddress
+import json
 import os
+import re
 import secrets
 import sqlite3
 import time
 import unicodedata
+import urllib.request
 from contextlib import contextmanager
 from pathlib import Path
 from typing import NamedTuple
+from urllib.parse import parse_qs, urlencode, urlsplit
 
 BASE = Path(__file__).resolve().parent
 DATA_DIR = Path(os.environ.get("GSICK_DATA") or BASE / "instance")
@@ -23,6 +28,10 @@ TTL_MS = 30 * 24 * 3600 * 1000  # marks fade after 30 days
 RATE_LIMIT = 10  # marks per address...
 RATE_WINDOW_MS = 10 * 60 * 1000  # ...per ten minutes
 PAGE = 200  # newest marks shown per channel
+YOUTUBE = os.environ.get("GSICK_YOUTUBE", "1") != "0"  # look up the titles of YouTube links
+MAX_VIDEOS = 3  # YouTube links per mark that get a title
+MAX_TITLE = 120  # characters kept of a video's title
+VIDEO_TIMEOUT = 2.5  # seconds to wait for YouTube before giving up on a title
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS posts (
@@ -41,6 +50,8 @@ CREATE INDEX IF NOT EXISTS posts_author ON posts (author);
 CREATE TABLE IF NOT EXISTS rate (author TEXT NOT NULL, ts INTEGER NOT NULL);
 CREATE INDEX IF NOT EXISTS rate_author_ts ON rate (author, ts);
 CREATE TABLE IF NOT EXISTS bans (author TEXT PRIMARY KEY);
+CREATE TABLE IF NOT EXISTS videos (id TEXT PRIMARY KEY, title TEXT NOT NULL, ts INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS videos_ts ON videos (ts);
 """
 
 # Where "drift" lands when there is nowhere else to go.
@@ -200,6 +211,116 @@ def channel_sig(channel: str) -> str:
     return hashlib.sha256(channel.encode()).hexdigest()[4:10].upper()
 
 
+# ------------------------------------------------------------------ videos
+
+URL_RE = re.compile(r"""https?://[^\s<>"'`]+""", re.IGNORECASE)
+VIDEO_ID_RE = re.compile(r"[A-Za-z0-9_-]{11}")
+VIDEO_PATH_RE = re.compile(r"/(?:shorts|embed|live|v)/([^/]+)")
+YOUTUBE_HOSTS = ("youtube.com", "youtube-nocookie.com")
+
+
+def video_id(url: str) -> str:
+    """The YouTube video an address points at, or '' if it is not one. app.js has a twin."""
+
+    try:
+        parts = urlsplit(url)
+        host = (parts.hostname or "").lower()
+    except ValueError:
+        return ""
+
+    host = re.sub(r"^(www|m|music)\.", "", host)
+    found = ""
+
+    if host == "youtu.be":
+        found = parts.path[1:].split("/")[0]
+    elif host in YOUTUBE_HOSTS and parts.path == "/watch":
+        found = (parse_qs(parts.query).get("v") or [""])[0]
+    elif host in YOUTUBE_HOSTS:
+        match = VIDEO_PATH_RE.match(parts.path)
+        found = match.group(1) if match else ""
+
+    return found if VIDEO_ID_RE.fullmatch(found) else ""
+
+
+def video_ids(body: str) -> list:
+    """The distinct YouTube videos linked in a mark, in order, up to MAX_VIDEOS."""
+    ids = []
+
+    for raw in URL_RE.findall(body):
+        # Trailing punctuation usually belongs to the sentence, not the address.
+        found = video_id(raw.rstrip(".,;:!?)]}"))
+
+        if found and found not in ids:
+            ids.append(found)
+
+    return ids[:MAX_VIDEOS]
+
+
+def fetch_title(video: str):
+    """Ask YouTube's oEmbed endpoint (no key needed) for a video's title. None if it has none to give."""
+    query = urlencode({"url": f"https://www.youtube.com/watch?v={video}", "format": "json"})
+
+    try:
+        with urllib.request.urlopen(f"https://www.youtube.com/oembed?{query}", timeout=VIDEO_TIMEOUT) as resp:
+            data = json.loads(resp.read(65536))
+    except (OSError, ValueError, http.client.HTTPException):
+        # Missing, private and not-embeddable videos all end up here, and stay plain links.
+        return None
+
+    title = data.get("title") if isinstance(data, dict) else None
+
+    if not isinstance(title, str):
+        return None
+
+    return clean_text(title)[:MAX_TITLE].strip() or None
+
+
+def video_titles(db, ids) -> dict:
+    """The titles already known for these video ids, as {id: title}."""
+    ids = list(dict.fromkeys(ids))
+
+    if not ids or not YOUTUBE:
+        return {}
+
+    marks = ",".join("?" * len(ids))
+    rows = db.execute(f"SELECT id, title FROM videos WHERE id IN ({marks})", ids).fetchall()
+    return {r["id"]: r["title"] for r in rows}
+
+
+def learn_videos(db, body: str) -> dict:
+    """Look up the titles of the videos linked in a new mark. Returns {id: title}.
+
+    Titles are kept so a video is only asked about once, and each use renews the
+    row, so a title always outlives the marks that link to it. This talks to
+    YouTube, so it must not be called inside a transaction.
+    """
+    ids = video_ids(body) if YOUTUBE else []
+
+    if not ids:
+        return {}
+
+    titles = video_titles(db, ids)
+
+    for video in ids:
+        if video not in titles:
+            title = fetch_title(video)
+
+            if title:
+                titles[video] = title
+
+    t = now_ms()
+
+    with write(db):
+        for video, title in titles.items():
+            db.execute(
+                "INSERT INTO videos (id, title, ts) VALUES (?, ?, ?) "
+                "ON CONFLICT (id) DO UPDATE SET ts = excluded.ts",
+                (video, title, t),
+            )
+
+    return titles
+
+
 # ---------------------------------------------------------------- database
 
 def connect() -> sqlite3.Connection:
@@ -245,13 +366,15 @@ def write(db):
         db.execute("COMMIT")
 
 
-def _public(row, me_key: str) -> dict:
+def _public(row, me_key: str, titles: dict) -> dict:
     return {
         "id": row["id"],
         "name": row["name"],
         "hue": row["hue"],
         "body": row["body"],
         "mine": row["author"] == me_key,
+        # Titles of the YouTube links in the body, for the ones that have a known title.
+        "videos": {v: titles[v] for v in video_ids(row["body"]) if v in titles} if titles else {},
     }
 
 
@@ -268,7 +391,8 @@ def fetch_posts(db, channel: str, me_key: str):
         "SELECT COUNT(*) FROM posts WHERE channel = ? AND ts > ?", (channel, alive)
     ).fetchone()[0]
 
-    return [_public(r, me_key) for r in rows], count
+    titles = video_titles(db, [v for r in rows for v in video_ids(r["body"])])
+    return [_public(r, me_key, titles) for r in rows], count
 
 
 def leave_post(db, channel: str, ident: Identity, body: str):
@@ -307,7 +431,7 @@ def leave_post(db, channel: str, ident: Identity, body: str):
             (channel, ident.key),
         ).fetchone()
 
-    return "ok", _public(row, ident.key), replaced
+    return "ok", _public(row, ident.key, {}), replaced
 
 
 def random_channel(db, exclude: str = ""):
@@ -327,5 +451,6 @@ def purge(db) -> int:
     with write(db):
         gone = db.execute("DELETE FROM posts WHERE ts <= ?", (t - TTL_MS,)).rowcount
         db.execute("DELETE FROM rate WHERE ts <= ?", (t - RATE_WINDOW_MS,))
+        db.execute("DELETE FROM videos WHERE ts <= ?", (t - TTL_MS,))
 
     return gone

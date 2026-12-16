@@ -46,7 +46,8 @@
 
   <section class="posts" id="posts" aria-label="marks">
     {%- for p in posts %}
-    <article class="post{% if p.mine %} mine{% endif %}" data-id="{{ p.id }}" data-hue="{{ p.hue }}">
+    <article class="post{% if p.mine %} mine{% endif %}" data-id="{{ p.id }}" data-hue="{{ p.hue }}"
+      {%- if p.videos %} data-videos='{{ p.videos|tojson }}'{% endif %}>
       <h2 class="name">{{ p.name }}</h2>
       <p class="body">{{ p.body }}</p>
     </article>

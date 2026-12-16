@@ -107,6 +107,7 @@ def cmd_delete_all(db, args):
     with core.write(db):
         n = db.execute("DELETE FROM posts").rowcount
         db.execute("DELETE FROM rate")
+        db.execute("DELETE FROM videos")
 
     print(f"deleted {n} marks")
 

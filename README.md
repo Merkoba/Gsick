@@ -60,6 +60,11 @@ each mark has a `copy` button in its corner for taking the whole thing.
 A mark holds up to 500 characters, a word up to 25. Web addresses in a mark become
 links. Places refresh on their own, so you can sit in one and watch.
 
+A YouTube link shows the video's title instead of its address. Click it and the video
+plays inside the mark; click again to put it away (`ctrl`/`cmd`/`shift` click opens
+YouTube instead). Nothing is loaded from YouTube until somebody clicks, so reading a
+place stays between you and the site.
+
 ## Run it
 
 The short way, which keeps the data in `~/.local/share/gsick` and falls back to
@@ -195,6 +200,9 @@ an empty database.
   from the proxy's address, shares one name, and the whole site gets one mark per channel.
   Leave it at `0` if the app is reached directly, or visitors could fake their address.
 - `GSICK_DATA`: where the database and secret key live (default `./instance`).
+- `GSICK_YOUTUBE`: set to `0` to leave YouTube links as plain links (default `1`). When on,
+  the server asks YouTube for a video's title once, when a mark linking to it is left (no
+  API key needed), and the page is allowed to frame `youtube-nocookie.com` for the player.
 
 `instance/secret.key` is created on first run. Addresses are stored only as a hash keyed with it.
 If the key is lost, everyone gets a new name and can post once more in each channel.

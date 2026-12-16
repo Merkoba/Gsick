@@ -16,7 +16,7 @@ import core
 def clean():
     db = core.connect()
 
-    for table in ("posts", "rate", "bans"):
+    for table in ("posts", "rate", "bans", "videos"):
         db.execute(f"DELETE FROM {table}")
 
     db.close()
@@ -193,3 +193,63 @@ def test_secret_key_cut_short_is_refused(tmp_path, monkeypatch):
     (tmp_path / "secret.key").unlink()
     assert len(core._secret()) == 32
     assert core._secret() == core._secret()
+
+
+def test_video_ids():
+    vid = "dQw4w9WgXcQ"
+    assert core.video_id(f"https://www.youtube.com/watch?v={vid}&t=42") == vid
+    assert core.video_id(f"https://youtu.be/{vid}?si=abc") == vid
+    assert core.video_id(f"http://m.youtube.com/shorts/{vid}") == vid
+    assert core.video_id(f"https://music.youtube.com/watch?v={vid}") == vid
+    assert core.video_id(f"https://www.youtube-nocookie.com/embed/{vid}") == vid
+    assert core.video_id(f"https://youtube.com.evil.example/watch?v={vid}") == ""
+    assert core.video_id("https://www.youtube.com/watch?v=tooshort") == ""
+    assert core.video_id("https://www.youtube.com/@somebody") == ""
+    assert core.video_id("https://[bad") == ""
+    body = f"look (https://youtu.be/{vid}). again https://youtube.com/watch?v={vid} and https://example.com/"
+    assert core.video_ids(body) == [vid]
+    many = " ".join(f"https://youtu.be/{i:011d}" for i in range(9))
+    assert len(core.video_ids(many)) == core.MAX_VIDEOS
+
+
+def test_video_links_get_titles(monkeypatch):
+    asked = []
+    titles = {"dQw4w9WgXcQ": "A <b>song</b>", "aaaaaaaaaaa": None}
+
+    def fake(video):
+        asked.append(video)
+        return titles[video]
+
+    monkeypatch.setattr(core, "fetch_title", fake)
+    a, b = client("203.0.113.1"), client("203.0.113.2")
+    made = leave(a, "tunes", "this https://youtu.be/dQw4w9WgXcQ not https://youtu.be/aaaaaaaaaaa").get_json()
+    assert made["post"]["videos"] == {"dQw4w9WgXcQ": "A <b>song</b>"}
+    assert asked == ["dQw4w9WgXcQ", "aaaaaaaaaaa"]
+    assert a.get("/-/posts/tunes").get_json()["posts"][0]["videos"] == {"dQw4w9WgXcQ": "A <b>song</b>"}
+
+    # The title reaches the page as data for the script, and never as markup.
+    html = a.get("/tunes").get_data(as_text=True)
+    assert "data-videos=" in html
+    assert "<b>song</b>" not in html
+
+    # A video already known is not asked about again.
+    asked.clear()
+    assert leave(b, "tunes", "https://www.youtube.com/watch?v=dQw4w9WgXcQ").get_json()["post"]["videos"]
+    assert asked == []
+    assert leave(b, "plain", "no links here").get_json()["post"]["videos"] == {}
+    assert "frame-src https://www.youtube-nocookie.com" in a.get("/").headers["Content-Security-Policy"]
+
+    # Titles fade along with everything else.
+    db = core.connect()
+    db.execute("UPDATE videos SET ts = ts - ?", (core.TTL_MS + 1000,))
+    core.purge(db)
+    assert db.execute("SELECT COUNT(*) FROM videos").fetchone()[0] == 0
+    db.close()
+
+
+def test_video_lookups_can_be_switched_off(monkeypatch):
+    monkeypatch.setattr(core, "YOUTUBE", False)
+    monkeypatch.setattr(core, "fetch_title", lambda _video: pytest.fail("asked YouTube"))
+    c = client()
+    assert leave(c, "tunes", "https://youtu.be/dQw4w9WgXcQ").get_json()["post"]["videos"] == {}
+    assert c.get("/-/posts/tunes").get_json()["posts"][0]["videos"] == {}

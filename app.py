@@ -33,6 +33,10 @@ CSP = (
     "connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
 )
 
+# The one thing allowed in from outside: the player a visitor opens by clicking a video link.
+if core.YOUTUBE:
+    CSP += "; frame-src https://www.youtube-nocookie.com"
+
 
 def db():
     if "db" not in g:
@@ -209,6 +213,9 @@ def post():
 
     if status == "toomuch":
         return jsonify(error="toomuch"), 429
+
+    # Done after the mark is safely left, so a slow answer from YouTube cannot lose it.
+    item["videos"] = core.learn_videos(conn, body)
 
     _, count = core.fetch_posts(conn, name, me.key)
     return jsonify(post=item, replaced=replaced, count=count)

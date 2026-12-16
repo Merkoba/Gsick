@@ -348,6 +348,34 @@ kbd {
   text-shadow: 0 0 14px hsl(var(--ph, var(--h)) 100% 60% / .8);
 }
 
+/* a YouTube link wears the video's title; clicking it opens the player below the mark */
+.body a.video::before {
+  content: '';
+  display: inline-block;
+  margin-right: .4em;
+  /* a play triangle drawn with borders: the character for it turns into an emoji on some systems */
+  border: solid transparent;
+  border-width: .32em 0 .32em .55em;
+  border-left-color: currentColor;
+}
+
+.body a.video.playing::before {
+  width: .55em;
+  height: .55em;
+  border: 0;
+  background: currentColor;
+}
+
+.player {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  margin-top: .9rem;
+  border: 1px solid hsl(var(--ph) 70% 75% / .28);
+  border-radius: 12px;
+  background: #000;
+}
+
 /* copies the mark's text; with a mouse it stays out of sight until the card is hovered */
 .copy {
   appearance: none;
