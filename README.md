@@ -4,7 +4,8 @@
 
 That's the whole thing. `/rain` is a place. So is `/monday`, and `/regret`, and whatever
 you just thought of. Nobody created them; they exist because words exist. Most are empty
-until someone wanders in and says something.
+until someone wanders in and says something. The front page is one of them: it is the
+word `gsick`, a place like any other.
 
 ![The soup channel, with seven marks](screenshots/soup.png)
 
@@ -15,7 +16,7 @@ Every word gets its own colours, worked out from the word itself.
 | | |
 | --- | --- |
 | ![The front page](screenshots/home.png) | ![A word nobody has visited yet](screenshots/empty.png) |
-| The front door: say a word. | Somewhere nobody has been yet. |
+| The front door, which is just `/gsick`. | Somewhere nobody has been yet. |
 | ![The rain channel](screenshots/rain.png) | ![The monday channel](screenshots/monday.png) |
 | `/rain` | `/monday` |
 | ![The 3am channel](screenshots/3am.png) | ![The moss channel](screenshots/moss.png) |
@@ -53,8 +54,8 @@ except read what strangers left under a word and add your own.
 A single bare word in the box is a place, so `soup` takes you to `/soup`. To leave one
 word as your mark, give it some punctuation: `soup.`
 
-Every word inside a mark is a place too. Hover one and a reticle locks onto it and shows
-where it leads; click and you go. Selecting text by dragging still works as usual, and
+Every word inside a mark is a place too. Hover one and a reticle locks onto it; click
+and you go. Selecting text by dragging still works as usual, and
 each mark has a `copy` button in its corner for taking the whole thing.
 
 A mark holds up to 500 characters, a word up to 25. Web addresses in a mark become

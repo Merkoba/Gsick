@@ -466,7 +466,7 @@
   // Say what enter will do with the input as it stands right now.
   function hint() {
     // A server still holding the old page in memory has no hint element to write to.
-    if (!channel || !enterHint) return;
+    if (!enterHint) return;
     const text = input.value.trim();
     const place = lone(text);
     input.enterKeyHint = place ? 'go' : 'send';
@@ -542,7 +542,7 @@
   }
 
   async function refresh() {
-    if (!channel || busy || document.hidden) return;
+    if (busy || document.hidden) return;
     const before = sent;
 
     try {
@@ -557,14 +557,13 @@
     } catch { /* the next tick will try again */ }
   }
 
-  if (channel) setInterval(refresh, 20000);
+  setInterval(refresh, 20000);
 
   // ---------------------------------------------------------------- input
 
   function grow() {
     input.style.height = 'auto';
     input.style.height = input.scrollHeight + 'px';
-    if (!channel) { meter.textContent = ''; return; }
     const left = MAX - input.value.length;
     meter.textContent = left <= MAX * 0.3 ? String(left) : '';
     meter.classList.toggle('low', left <= 40);
@@ -586,7 +585,7 @@
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {
       e.preventDefault();
-      if (warpOpen()) closeWarp(); else if (channel) openWarp(); else input.focus();
+      if (warpOpen()) closeWarp(); else openWarp();
       return;
     }
 
@@ -602,7 +601,7 @@
 
     if (e.key === 'Enter' && active === input) {
       e.preventDefault();
-      if (channel) submit(); else travel(input.value);
+      submit();
       return;
     }
 
@@ -615,8 +614,8 @@
     if (e.key.length === 1 && active !== input) input.focus();
   });
 
-  title.addEventListener('click', () => { if (channel) openWarp(); else input.focus(); });
-  $('#h-travel')?.addEventListener('click', openWarp);
+  title.addEventListener('click', openWarp);
+  $('#h-travel').addEventListener('click', openWarp);
   $('#h-drift').addEventListener('click', drift);
   warp.addEventListener('click', (e) => { if (e.target === warp) closeWarp(); });
 
@@ -624,14 +623,12 @@
 
   // Every word in a mark is a place, and clicking one goes there. Nothing in the marks is
   // wrapped or marked up for this: the word is worked out from the point under the cursor,
-  // and a single reticle element is moved over it to show where a click would lead.
+  // and a single reticle element is moved over it to show that a click would travel.
 
   const WORD_RE = /[\p{L}\p{N}\p{M}]+/gu;
   const reticle = document.createElement('div');
-  const reticleTo = document.createElement('span');
   reticle.id = 'reticle';
   reticle.setAttribute('aria-hidden', 'true');
-  reticle.append(reticleTo);
   body.append(reticle);
   let aimed = ''; // what the reticle is framing right now, '' when it is hidden
   let locked = false; // a click landed, so the reticle stays hidden until the page is left
@@ -705,9 +702,7 @@
     // Wear the colour of the mark the word sits in, or the place's own when it has none.
     if (hit.hue) reticle.style.setProperty('--ph', hit.hue); else reticle.style.removeProperty('--ph');
 
-    reticle.classList.toggle('up', box[1] + box[3] + 36 > window.innerHeight);
     reticle.classList.add('on');
-    reticleTo.textContent = `\u2192 /${hit.place}`;
   }
 
   list.addEventListener('click', (e) => {

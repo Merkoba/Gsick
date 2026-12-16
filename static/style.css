@@ -410,7 +410,7 @@ kbd {
 /* a throwaway field for the clipboard fallback, kept where it cannot be seen or scroll the page */
 .offscreen { position: fixed; left: -200vw; top: 0; opacity: 0; }
 
-/* a word under the pointer is a place: the reticle frames it and names where it leads */
+/* a word under the pointer is a place: the reticle frames it */
 .posts.aim .body { cursor: pointer; }
 
 #reticle {
@@ -444,22 +444,6 @@ kbd {
 
 /* a click takes the reticle away at once, with no fade, and it stays gone while the page is left */
 #reticle.lock { opacity: 0; transition: none; }
-
-/* the label lands on the next line of the mark, so it gets a solid plate to stay readable */
-#reticle span {
-  position: absolute;
-  left: 0;
-  top: calc(100% + 6px);
-  padding: .45em .7em;
-  border: 1px solid hsl(var(--ph, var(--h)) 90% 75% / .5);
-  border-radius: 6px;
-  background: hsl(var(--ph, var(--h)) 45% 7%);
-  font: 500 .64rem/1 var(--mono);
-  letter-spacing: .12em;
-  white-space: nowrap;
-  color: var(--c);
-}
-#reticle.up span { top: auto; bottom: calc(100% + 6px); }
 
 /* ----------------------------------------------------------------- warp */
 

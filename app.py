@@ -25,6 +25,9 @@ core.init_db()
 core.secret()
 PURGE_EVERY = 600
 
+# The front page is not special: it is this word's place, served at "/".
+HOME = "gsick"
+
 # Kept in a dict so the post handler can update it without a `global` statement.
 purge_state = {"last": 0.0}
 
@@ -105,13 +108,13 @@ def same_origin() -> bool:
 
 def page(channel: str):
     me = who()
-    posts, count = core.fetch_posts(db(), channel, me.key) if channel else ([], 0)
+    posts, count = core.fetch_posts(db(), channel, me.key)
 
     return render_template(
         "page.html",
         channel=channel,
-        hue=core.channel_hue(channel) if channel else 258,
-        sig=core.channel_sig(channel or "gsick"),
+        hue=core.channel_hue(channel),
+        sig=core.channel_sig(channel),
         me=me,
         posts=posts,
         count=count,
@@ -123,7 +126,7 @@ def page(channel: str):
 
 @app.get("/")
 def home():
-    return page("")
+    return page(HOME)
 
 
 @app.get("/robots.txt")
@@ -140,7 +143,8 @@ def favicon():
 def channel(name):
     canon = core.slug(name)
 
-    if not canon:
+    # The home word has one address, the front page, so it is never shown twice.
+    if not canon or canon == HOME:
         return redirect(url_for("home"), code=302)
 
     if canon != name:

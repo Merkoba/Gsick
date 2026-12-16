@@ -154,6 +154,16 @@ def test_ban():
     assert c.get("/a").status_code == 200
 
 
+def test_front_page_is_the_gsick_channel():
+    c = client()
+    assert leave(c, "gsick", "hello from the door").status_code == 200
+    page = c.get("/").get_data(as_text=True)
+    assert "hello from the door" in page
+    assert 'data-channel="gsick"' in page
+    assert c.get("/gsick").headers["Location"].endswith("/")
+    assert c.get("/GSICK!").headers["Location"].endswith("/")
+
+
 def test_drift_and_headers():
     c = client()
     target = c.get("/-/drift").headers["Location"].rsplit("/", 1)[1]
