@@ -17,6 +17,7 @@
   const warp = $('#warp');
   const gotoInput = $('#goto');
   const glow = $('#glow');
+  const enterHint = $('#h-enter');
 
   // The stylesheet cannot be told these inline (the CSP forbids it), so set them here.
   root.style.setProperty('--h', body.dataset.hue);
@@ -151,12 +152,40 @@
 
   const GLYPHS = '▓▒░<>/\\[]{}=+*^?#01';
   const tokens = new WeakMap();
+  const noisy = new WeakSet(); // elements still showing noise instead of their text
 
-  // Reveal text through a short burst of noise. Only ever writes textContent.
-  function decode(el, text) {
+  const URL_RE = /https?:\/\/[^\s<>"'`]+/gi;
+
+  // Write a mark into el as plain text, wrapping each http(s) address in a link.
+  // Everything goes in through text nodes and textContent, never as markup.
+  function linkify(el, text) {
+    el.textContent = '';
+    let last = 0;
+
+    for (const m of text.matchAll(URL_RE)) {
+      // Trailing punctuation usually belongs to the sentence, not the address.
+      let url = m[0].replace(/[.,;:!?\]}]+$/, '');
+      if (!url.includes('(')) url = url.replace(/[.,;:!?)]+$/, '');
+      if (!URL.canParse(url)) continue;
+      const a = document.createElement('a');
+      a.href = url;
+      a.textContent = url;
+      a.target = '_blank';
+      a.rel = 'noopener noreferrer nofollow';
+      el.append(text.slice(last, m.index), a);
+      last = m.index + url.length;
+    }
+
+    el.append(text.slice(last));
+  }
+
+  // Reveal text through a short burst of noise. The noise only ever writes textContent;
+  // `settle` puts the final text in place once the burst is over.
+  function decode(el, text, settle = (target, final) => { target.textContent = final; }) {
     const token = {};
     tokens.set(el, token);
-    if (reduced) { el.textContent = text; return; }
+    if (reduced) { settle(el, text); return; }
+    noisy.add(el);
     const chars = [...text];
     const start = performance.now();
     const duration = Math.min(1500, 420 + chars.length * 7);
@@ -172,7 +201,9 @@
       }
 
       el.textContent = out;
-      if (p < 1) requestAnimationFrame(tick); else el.textContent = text;
+      if (p < 1) { requestAnimationFrame(tick); return; }
+      noisy.delete(el);
+      settle(el, text);
     };
 
     requestAnimationFrame(tick);
@@ -190,6 +221,14 @@
 
   const slug = (raw) =>
     [...raw.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '')].slice(0, 25).join('');
+
+  // A mark made of nothing but one bare word is read as a place to go, not something to
+  // say. Any punctuation or second word makes it a mark again. Returns the place, or ''.
+  function lone(raw) {
+    const text = raw.trim();
+    if (!/^[\p{L}\p{N}]+$/u.test(text) || [...text].length > 25) return '';
+    return slug(text);
+  }
 
   // --------------------------------------------------------------- travel
 
@@ -233,6 +272,7 @@
   for (const el of list.querySelectorAll('.post')) {
     const id = Number(el.dataset.id);
     const text = el.querySelector('.body').textContent;
+    linkify(el.querySelector('.body'), text);
     els.set(id, { el, body: text });
 
     state.push({
@@ -276,7 +316,7 @@
 
       if (entry.body !== p.body) {
         entry.body = p.body;
-        decode(el.querySelector('.body'), p.body);
+        decode(el.querySelector('.body'), p.body, linkify);
       }
 
       const want = prev ? prev.nextElementSibling : list.firstElementChild;
@@ -303,10 +343,48 @@
 
   let busy = false;
   let sent = 0; // counts marks left, so a refresh that started earlier can be dropped
+  let armed = null; // the text a first enter offered to replace my mark with
+
+  const hasMine = () => state.some((p) => p.mine);
+
+  // Say what enter will do with the input as it stands right now.
+  function hint() {
+    // A server still holding the old page in memory has no hint element to write to.
+    if (!channel || !enterHint) return;
+    const text = input.value.trim();
+    const place = lone(text);
+    input.enterKeyHint = place ? 'go' : 'send';
+
+    if (place) {
+      enterHint.textContent = `go to /${place} \u00b7 add a full stop to leave it here`;
+    } else if (armed !== null && armed === text) {
+      enterHint.textContent = 'again to replace your mark';
+    } else {
+      enterHint.textContent = hasMine() ? 'rewrite your mark' : 'leave your mark';
+    }
+  }
+
+  // What enter does in a place: travel on a lone word, otherwise leave the mark.
+  function submit() {
+    const place = lone(input.value);
+    if (!place) { send(); return; }
+    if (place === channel) { say('you are already here'); return; }
+    leave('/' + encodeURIComponent(place));
+  }
 
   async function send() {
     const text = input.value.trim();
     if (!text || busy) return;
+
+    // Rewriting destroys the old mark, so the first enter only asks.
+    if (hasMine() && armed !== text) {
+      armed = text;
+      hint();
+      say('enter again to replace your mark');
+      return;
+    }
+
+    armed = null;
     busy = true;
     field.classList.add('sending');
 
@@ -334,6 +412,7 @@
         const r = field.getBoundingClientRect();
         sky.ring(r.left + r.width / 2, r.top + r.height / 2, data.post.hue);
         sky.spark(r.left + r.width / 2, r.top + r.height / 2, 90, data.post.hue);
+        hint();
         say(data.replaced ? 'your mark was rewritten' : 'your mark is left');
       } else {
         say(ERRORS[data.error] || 'that did not go through', true);
@@ -358,6 +437,7 @@
       state = data.posts;
       render();
       setCount(data.count);
+      hint();
     } catch { /* the next tick will try again */ }
   }
 
@@ -377,7 +457,9 @@
   let chargeTimer = 0;
 
   input.addEventListener('input', () => {
+    armed = null;
     grow();
+    hint();
     const r = field.getBoundingClientRect();
     sky.spark(r.left + 24 + Math.random() * (r.width - 48), r.bottom - 6, 5);
     field.classList.add('charged');
@@ -404,7 +486,7 @@
 
     if (e.key === 'Enter' && active === input) {
       e.preventDefault();
-      if (channel) send(); else travel(input.value);
+      if (channel) submit(); else travel(input.value);
       return;
     }
 
@@ -421,6 +503,138 @@
   $('#h-travel')?.addEventListener('click', openWarp);
   $('#h-drift').addEventListener('click', drift);
   warp.addEventListener('click', (e) => { if (e.target === warp) closeWarp(); });
+
+  // ------------------------------------------------------------------ aim
+
+  // Every word in a mark is a place, and clicking one goes there. Nothing in the marks is
+  // wrapped or marked up for this: the word is worked out from the point under the cursor,
+  // and a single reticle element is moved over it to show where a click would lead.
+
+  const WORD_RE = /[\p{L}\p{N}\p{M}]+/gu;
+  const reticle = document.createElement('div');
+  const reticleTo = document.createElement('span');
+  reticle.id = 'reticle';
+  reticle.setAttribute('aria-hidden', 'true');
+  reticle.append(reticleTo);
+  body.append(reticle);
+  let aimed = ''; // what the reticle is framing right now, '' when it is hidden
+  let locked = false; // a click landed, so the reticle holds until the page is left
+
+  // The text node and offset the browser would put a caret at for a viewport point.
+  function caretAt(x, y) {
+    if (document.caretPositionFromPoint) {
+      const pos = document.caretPositionFromPoint(x, y);
+      return pos ? { node: pos.offsetNode, offset: pos.offset } : null;
+    }
+
+    const range = document.caretRangeFromPoint?.(x, y);
+    return range ? { node: range.startContainer, offset: range.startOffset } : null;
+  }
+
+  // The word of a mark under a viewport point, as { place, rect }, or null. Addresses are
+  // links of their own and a mark that is still noise has no words yet, so both are skipped.
+  function wordAt(x, y, el = document.elementFromPoint(x, y)) {
+    if (!(el instanceof Element) || !el.matches('.body') || noisy.has(el)) return null;
+    const caret = caretAt(x, y);
+    if (!caret || caret.node.nodeType !== Node.TEXT_NODE || caret.node.parentNode !== el) return null;
+
+    for (const m of caret.node.data.matchAll(WORD_RE)) {
+      const end = m.index + m[0].length;
+      if (caret.offset < m.index) break;
+      if (caret.offset > end) continue;
+      const place = slug(m[0]);
+      if (!place) return null;
+      const range = document.createRange();
+      range.setStart(caret.node, m.index);
+      range.setEnd(caret.node, end);
+
+      // A caret snaps to the nearest text, so a point in the empty space beside a line
+      // still lands on a word. Only count it when the point is really on the letters.
+      for (const r of range.getClientRects()) {
+        if (x >= r.left && x <= r.right && y >= r.top && y <= r.bottom) return { place, rect: r };
+      }
+
+      return null;
+    }
+
+    return null;
+  }
+
+  // Move the reticle over a word, or hide it when there is none.
+  function aim(hit) {
+    if (locked) return;
+    list.classList.toggle('aim', Boolean(hit));
+
+    if (!hit) {
+      reticle.classList.remove('on');
+      aimed = '';
+      return;
+    }
+
+    const pad = 5;
+    const r = hit.rect;
+    const box = [r.left - pad, r.top - pad, r.width + pad * 2, r.height + pad * 2].map(Math.round);
+    const key = `${hit.place} ${box.join(' ')}`;
+    if (key === aimed) return;
+
+    // Glide from word to word, but appear in place rather than fly in from the last one.
+    reticle.classList.toggle('glide', aimed !== '');
+
+    aimed = key;
+    reticle.style.translate = `${box[0]}px ${box[1]}px`;
+    reticle.style.width = `${box[2]}px`;
+    reticle.style.height = `${box[3]}px`;
+    reticle.classList.toggle('up', box[1] + box[3] + 28 > window.innerHeight);
+    reticle.classList.add('on');
+    reticleTo.textContent = `\u2192 /${hit.place}`;
+  }
+
+  list.addEventListener('click', (e) => {
+    // A click that ends a drag leaves a selection behind: that was copying, not travel.
+    if (locked || !getSelection().isCollapsed) return;
+
+    const hit = wordAt(e.clientX, e.clientY);
+    if (!hit) return;
+    const url = '/' + encodeURIComponent(hit.place);
+    if (e.ctrlKey || e.metaKey || e.shiftKey) { window.open(url, '_blank', 'noopener'); return; }
+    if (hit.place === channel) { say('you are already here'); return; }
+    aim(hit);
+    locked = true;
+    reticle.classList.add('lock');
+    leave(url);
+  });
+
+  // Coming back through the history restores the page as it was left, reticle and all.
+  window.addEventListener('pageshow', () => {
+    locked = false;
+    reticle.classList.remove('lock');
+    aim(null);
+  });
+
+  if (matchMedia('(hover: hover) and (pointer: fine)').matches) {
+    let px = -1;
+    let py = -1;
+    let tracking = false;
+
+    // Look again every frame while the pointer is over the marks, not only when it moves:
+    // cards tilt, marks get rewritten and the page scrolls under a pointer that sits still.
+    const track = () => {
+      const el = document.elementFromPoint(px, py);
+      aim(wordAt(px, py, el));
+      tracking = Boolean(el) && list.contains(el);
+      if (tracking) requestAnimationFrame(track);
+    };
+
+    const wake = () => {
+      if (tracking) return;
+      tracking = true;
+      requestAnimationFrame(track);
+    };
+
+    window.addEventListener('pointermove', (e) => { px = e.clientX; py = e.clientY; wake(); }, { passive: true });
+    window.addEventListener('scroll', wake, { passive: true });
+    root.addEventListener('pointerleave', () => { px = -1; py = -1; wake(); });
+  }
 
   // -------------------------------------------------------------- pointer
 
@@ -451,4 +665,5 @@
   }
 
   grow();
+  hint();
 })();

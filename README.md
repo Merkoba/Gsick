@@ -44,12 +44,20 @@ except read what strangers left under a word and add your own.
 
 | Key | What it does |
 | --- | --- |
-| `enter` | leave your mark (or rewrite it) |
+| `enter` | leave your mark (or rewrite it; it asks twice before replacing one) |
+| `enter` on a lone word | travel there |
 | `esc` | travel to another word |
+| click a word in a mark | travel there (`ctrl`/`cmd`/`shift` click opens it in a new tab) |
 | `space` on an empty input | drift somewhere random |
 
-A mark holds up to 500 characters, a word up to 25. Places refresh on their own, so you
-can sit in one and watch.
+A single bare word in the box is a place, so `soup` takes you to `/soup`. To leave one
+word as your mark, give it some punctuation: `soup.`
+
+Every word inside a mark is a place too. Hover one and a reticle locks onto it and shows
+where it leads; click and you go. Selecting text by dragging still works as usual.
+
+A mark holds up to 500 characters, a word up to 25. Web addresses in a mark become
+links. Places refresh on their own, so you can sit in one and watch.
 
 ## Run it
 

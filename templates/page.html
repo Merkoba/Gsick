@@ -38,7 +38,7 @@
   </div>
 
   <p class="hint">
-    <span><kbd>enter</kbd> {{ 'leave your mark' if channel else 'go there' }}</span>
+    <span><kbd>enter</kbd> <span id="h-enter">{% if not channel %}go there{% elif mine %}rewrite your mark{% else %}leave your mark{% endif %}</span></span>
     {% if channel %}<button type="button" id="h-travel"><kbd>esc</kbd> travel</button>{% endif %}
     <button type="button" id="h-drift"><kbd>space</kbd> drift</button>
   </p>
