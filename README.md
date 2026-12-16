@@ -222,6 +222,12 @@ Limits (mark length, fade time, rate limit) are constants at the top of `core.py
     python admin.py unban-all
     python admin.py purge                    # drop faded marks now (also happens on its own)
     python admin.py delete-all
+    python admin.py seed                     # fill the site with starter marks
+
+`seed` leaves a few hundred marks across some fifty words (`/soup`, `/3am`, `/pigeon`...),
+so a new site is not empty when the first visitors arrive. They come from made-up visitors
+at addresses nobody can have, and they fade after 30 days like any other mark. Running it
+again renews them without making duplicates. The text lives in `seed.py`.
 
 With the run script, `./run.sh admin stats` runs the same commands against its data folder.
 

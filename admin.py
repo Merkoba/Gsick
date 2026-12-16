@@ -5,6 +5,7 @@ import argparse
 import sys
 
 import core
+import seed
 
 
 def confirm(question: str, yes: bool) -> bool:
@@ -100,6 +101,11 @@ def cmd_purge(db, _args):
     print(f"purged {core.purge(db)} faded marks")
 
 
+def cmd_seed(db, _args):
+    marks, channels = seed.seed(db)
+    print(f"left {marks} starter marks in {channels} channels")
+
+
 def cmd_delete_all(db, args):
     if not confirm("delete EVERY mark in EVERY channel?", args.yes):
         sys.exit("nothing deleted")
@@ -134,6 +140,7 @@ def main():
     p.set_defaults(fn=cmd_ban)
     sub.add_parser("unban-all", help="lift every ban").set_defaults(fn=cmd_unban_all)
     sub.add_parser("purge", help="delete marks older than 30 days now").set_defaults(fn=cmd_purge)
+    sub.add_parser("seed", help="fill the site with starter marks from made-up visitors").set_defaults(fn=cmd_seed)
     p = sub.add_parser("delete-all", help="delete everything")
     p.add_argument("--yes", action="store_true", help="do not ask")
     p.set_defaults(fn=cmd_delete_all)

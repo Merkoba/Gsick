@@ -10,6 +10,7 @@ import pytest
 
 import app as gsick
 import core
+import seed
 
 
 @pytest.fixture(autouse=True)
@@ -263,3 +264,16 @@ def test_video_lookups_can_be_switched_off(monkeypatch):
     c = client()
     assert leave(c, "tunes", "https://youtu.be/dQw4w9WgXcQ").get_json()["post"]["videos"] == {}
     assert c.get("/-/posts/tunes").get_json()["posts"][0]["videos"] == {}
+
+
+def test_seed_fills_the_site_and_can_be_repeated():
+    db = core.connect()
+    marks, channels = seed.seed(db)
+    assert marks == sum(len(bodies) for bodies in seed.MARKS.values())
+    assert channels == len(seed.MARKS)
+    assert seed.seed(db) == (marks, channels)
+    assert db.execute("SELECT COUNT(*) FROM posts").fetchone()[0] == marks
+    db.close()
+    data = client().get("/-/posts/soup").get_json()
+    assert data["count"] == len(seed.MARKS["soup"])
+    assert not any(p["mine"] for p in data["posts"])
