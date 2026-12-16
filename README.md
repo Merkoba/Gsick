@@ -54,7 +54,8 @@ A single bare word in the box is a place, so `soup` takes you to `/soup`. To lea
 word as your mark, give it some punctuation: `soup.`
 
 Every word inside a mark is a place too. Hover one and a reticle locks onto it and shows
-where it leads; click and you go. Selecting text by dragging still works as usual.
+where it leads; click and you go. Selecting text by dragging still works as usual, and
+each mark has a `copy` button in its corner for taking the whole thing.
 
 A mark holds up to 500 characters, a word up to 25. Web addresses in a mark become
 links. Places refresh on their own, so you can sit in one and watch.

@@ -309,6 +309,7 @@ kbd {
 
 .name {
   margin: 0 0 .55rem;
+  padding-right: 4.6rem; /* keeps clear of the copy button */
   font: 600 .7rem/1.3 var(--mono);
   letter-spacing: .24em;
   text-transform: uppercase;
@@ -347,11 +348,45 @@ kbd {
   text-shadow: 0 0 14px hsl(var(--ph, var(--h)) 100% 60% / .8);
 }
 
+/* copies the mark's text; with a mouse it stays out of sight until the card is hovered */
+.copy {
+  appearance: none;
+  position: absolute;
+  top: .85rem;
+  right: .9rem;
+  padding: .3em .75em;
+  border: 1px solid hsl(var(--ph) 70% 75% / .28);
+  border-radius: 99px;
+  background: none;
+  font: 500 .6rem/1.3 var(--mono);
+  letter-spacing: .18em;
+  text-transform: uppercase;
+  color: hsl(var(--ph) 100% 82%);
+  opacity: .55;
+  cursor: pointer;
+  transition: opacity .2s, border-color .2s, background-color .2s;
+}
+@media (hover: hover) and (pointer: fine) {
+  .copy { opacity: 0; }
+  .post:hover .copy { opacity: .6; }
+}
+
+/* after the hover rule above, so pointing at the button itself wins over pointing at its card */
+.post .copy:hover, .post .copy:focus-visible, .post .copy.done {
+  opacity: 1;
+  outline: none;
+  border-color: hsl(var(--ph) 90% 75% / .7);
+  background: hsl(var(--ph) 100% 60% / .14);
+}
+
+/* a throwaway field for the clipboard fallback, kept where it cannot be seen or scroll the page */
+.offscreen { position: fixed; left: -200vw; top: 0; opacity: 0; }
+
 /* a word under the pointer is a place: the reticle frames it and names where it leads */
 .posts.aim .body { cursor: pointer; }
 
 #reticle {
-  --c: hsl(var(--h) 100% 80%);
+  --c: hsl(var(--ph, var(--h)) 100% 80%);
   position: fixed;
   left: 0;
   top: 0;
@@ -369,7 +404,7 @@ kbd {
     linear-gradient(var(--c), var(--c)) 100% 100% / 8px 2px,
     linear-gradient(var(--c), var(--c)) 100% 100% / 2px 8px;
   background-repeat: no-repeat;
-  filter: drop-shadow(0 0 6px hsl(var(--h) 100% 60% / .9));
+  filter: drop-shadow(0 0 6px hsl(var(--ph, var(--h)) 100% 60% / .9));
   scale: 1.25;
   transition: opacity .2s, scale .25s var(--ease), background-color .25s;
 }
@@ -378,12 +413,17 @@ kbd {
     translate .16s var(--ease), width .16s var(--ease), height .16s var(--ease);
 }
 #reticle.on { opacity: 1; scale: 1; }
-#reticle.lock { scale: .9; background-color: hsl(var(--h) 100% 70% / .22); }
+#reticle.lock { scale: .9; background-color: hsl(var(--ph, var(--h)) 100% 70% / .22); }
 
+/* the label lands on the next line of the mark, so it gets a solid plate to stay readable */
 #reticle span {
   position: absolute;
   left: 0;
   top: calc(100% + 6px);
+  padding: .45em .7em;
+  border: 1px solid hsl(var(--ph, var(--h)) 90% 75% / .5);
+  border-radius: 6px;
+  background: hsl(var(--ph, var(--h)) 45% 7%);
   font: 500 .64rem/1 var(--mono);
   letter-spacing: .12em;
   white-space: nowrap;

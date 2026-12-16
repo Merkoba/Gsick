@@ -273,6 +273,7 @@
     const id = Number(el.dataset.id);
     const text = el.querySelector('.body').textContent;
     linkify(el.querySelector('.body'), text);
+    el.append(copier());
     els.set(id, { el, body: text });
 
     state.push({
@@ -283,6 +284,59 @@
     if (!reduced) decode(el.querySelector('.name'), el.querySelector('.name').textContent);
   }
 
+  // The button in the corner of a mark that copies its text.
+  function copier() {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'copy';
+    btn.textContent = 'copy';
+    btn.setAttribute('aria-label', 'copy this mark');
+    return btn;
+  }
+
+  // Put text on the clipboard. Resolves to whether it worked.
+  async function copy(text) {
+    try {
+      await navigator.clipboard.writeText(text);
+      return true;
+    } catch {
+      // No clipboard API outside https and localhost, so fall back to the old way there.
+      const box = document.createElement('textarea');
+      box.value = text;
+      box.className = 'offscreen';
+      body.append(box);
+      box.select();
+      let ok = false;
+      try { ok = document.execCommand('copy'); } catch { ok = false; }
+      box.remove();
+      return ok;
+    }
+  }
+
+  const copied = new WeakMap(); // button -> the timer that turns its label back
+
+  list.addEventListener('click', async (e) => {
+    const btn = e.target instanceof Element ? e.target.closest('.copy') : null;
+    const entry = btn ? els.get(Number(btn.closest('.post').dataset.id)) : null;
+    if (!entry) return;
+
+    if (!await copy(entry.body)) {
+      say('could not copy that', true);
+      return;
+    }
+
+    btn.textContent = 'copied';
+    btn.classList.add('done');
+    clearTimeout(copied.get(btn));
+
+    const timer = setTimeout(() => {
+      btn.textContent = 'copy';
+      btn.classList.remove('done');
+    }, 1400);
+
+    copied.set(btn, timer);
+  });
+
   function build(p) {
     const el = document.createElement('article');
     el.className = 'post arrive';
@@ -291,7 +345,7 @@
     name.className = 'name';
     const text = document.createElement('p');
     text.className = 'body';
-    el.append(name, text);
+    el.append(name, text, copier());
     return el;
   }
 
@@ -531,7 +585,7 @@
     return range ? { node: range.startContainer, offset: range.startOffset } : null;
   }
 
-  // The word of a mark under a viewport point, as { place, rect }, or null. Addresses are
+  // The word of a mark under a viewport point, as { place, rect, hue }, or null. Addresses are
   // links of their own and a mark that is still noise has no words yet, so both are skipped.
   function wordAt(x, y, el = document.elementFromPoint(x, y)) {
     if (!(el instanceof Element) || !el.matches('.body') || noisy.has(el)) return null;
@@ -544,6 +598,7 @@
       if (caret.offset > end) continue;
       const place = slug(m[0]);
       if (!place) return null;
+      const hue = el.closest('.post')?.style.getPropertyValue('--ph') ?? '';
       const range = document.createRange();
       range.setStart(caret.node, m.index);
       range.setEnd(caret.node, end);
@@ -551,7 +606,7 @@
       // A caret snaps to the nearest text, so a point in the empty space beside a line
       // still lands on a word. Only count it when the point is really on the letters.
       for (const r of range.getClientRects()) {
-        if (x >= r.left && x <= r.right && y >= r.top && y <= r.bottom) return { place, rect: r };
+        if (x >= r.left && x <= r.right && y >= r.top && y <= r.bottom) return { place, rect: r, hue };
       }
 
       return null;
@@ -574,7 +629,7 @@
     const pad = 5;
     const r = hit.rect;
     const box = [r.left - pad, r.top - pad, r.width + pad * 2, r.height + pad * 2].map(Math.round);
-    const key = `${hit.place} ${box.join(' ')}`;
+    const key = `${hit.place} ${hit.hue} ${box.join(' ')}`;
     if (key === aimed) return;
 
     // Glide from word to word, but appear in place rather than fly in from the last one.
@@ -584,7 +639,11 @@
     reticle.style.translate = `${box[0]}px ${box[1]}px`;
     reticle.style.width = `${box[2]}px`;
     reticle.style.height = `${box[3]}px`;
-    reticle.classList.toggle('up', box[1] + box[3] + 28 > window.innerHeight);
+
+    // Wear the colour of the mark the word sits in, or the place's own when it has none.
+    if (hit.hue) reticle.style.setProperty('--ph', hit.hue); else reticle.style.removeProperty('--ph');
+
+    reticle.classList.toggle('up', box[1] + box[3] + 36 > window.innerHeight);
     reticle.classList.add('on');
     reticleTo.textContent = `\u2192 /${hit.place}`;
   }
