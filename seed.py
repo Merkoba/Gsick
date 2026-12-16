@@ -15,7 +15,8 @@ SPREAD_MS = 12 * 24 * 3600 * 1000  # marks are dated across the last 12 days
 FAKE_NET = ipaddress.ip_network("240.0.0.0/4")
 
 # Channel -> the marks left there. Words inside a mark are places too, so the
-# marks mention each other's channels on purpose.
+# marks mention each other's channels on purpose. A mark is never one bare word,
+# because typing that travels instead of posting: it needs punctuation ("boo.").
 MARKS = {
     "gsick": [
         "ok so what is this",
@@ -81,7 +82,7 @@ MARKS = {
     "moss": [
         "moss doesn't hurry and it gets everywhere anyway",
         "there's a wall near my work that's more moss than wall now. i'm rooting for it",
-        "soft",
+        "soft.",
         "i want to be small enough to lie down on it",
         "tried growing some in a jar. it died. how do you kill moss",
         "no roots, no flowers, no problem",
@@ -184,7 +185,7 @@ MARKS = {
         "underrated bird. look at the neck. it's an oil spill on purpose",
         "one of them stole a whole croissant out of my hand and i respected it",
         "we bred them for thousands of years and then just stopped calling. they still hang around",
-        "coo",
+        "coo coo",
     ],
     "laundry": [
         "it has been in the machine since tuesday. it is thursday. i am afraid to open it",
@@ -201,7 +202,7 @@ MARKS = {
         "cozy in here",
         "it's not empty, it's minimalist",
         "i come here to think. there's no chairs",
-        "echo",
+        "echo... echo... echo",
     ],
     "sandwich": [
         "a hot dog is not one and i'm tired of having this conversation",
@@ -249,7 +250,7 @@ MARKS = {
     "password": [
         "it's my cat plus the year. don't tell anyone",
         "must contain a capital, a number, a symbol, a regret and the blood of a goat",
-        "hunter2",
+        "hunter2.",
         "i've reset this one so many times the 'forgot password' page knows me",
         "written on a sticky note under the keyboard like god intended",
         "password123. no i'm not telling you for what",
@@ -324,7 +325,7 @@ MARKS = {
         "the kind after snow",
         "my flat when the fridge stops humming and you realise it was humming",
         "i drove four hours once just to hear none of it",
-        "shh",
+        "shh.",
     ],
     "sock": [
         "i have eleven and none of them know each other",
@@ -360,16 +361,16 @@ MARKS = {
         "hello!",
         "hi. is this where you say hello",
         "hello from Lisbon. it's windy",
-        "hey",
+        "hey.",
         "oh there's people here",
         "hello from the bus",
         "hi from a waiting room. the fish tank has one fish",
         "good morning (it's 4pm)",
-        "ahoy",
+        "ahoy!",
     ],
     "why": [
         "why is it called a building if it's already built",
-        "because",
+        "because.",
         "why do i walk into a room and forget everything i've ever known",
         "i asked my 4 year old to stop asking why and she asked why",
         "why not",
@@ -400,16 +401,16 @@ MARKS = {
         "magnets from places i haven't been. they came with the flat",
     ],
     "first": [
-        "first",
+        "first!",
         "not first. somebody is always first",
         "i was going to say first but i took too long reading the others",
         "second!",
     ],
     "test": [
-        "test",
+        "test.",
         "testing testing",
         "does this thing work",
-        "asdf",
+        "asdf asdf",
         "oh it actually posted. sorry everyone",
     ],
     "snail": [
@@ -429,13 +430,13 @@ MARKS = {
         "yes.",
         "ok but to what",
         "said it without listening and now i'm helping someone move on saturday",
-        "absolutely",
+        "absolutely.",
     ],
     "no": [
         "no.",
         "learning to say it. this is practice",
         "a full sentence, apparently",
-        "nope",
+        "nope.",
     ],
 }
 
@@ -446,6 +447,12 @@ def fake_people() -> list:
     first = int(FAKE_NET.network_address)
     picks = rng.sample(range(1, FAKE_NET.num_addresses - 1), PEOPLE)
     return [str(ipaddress.ip_address(first + n)) for n in picks]
+
+
+def lone(body: str) -> bool:
+    """True for a single bare word. Mirrors `lone` in static/app.js: the input box reads
+    one as a place to travel to, so no real visitor could ever leave it as a mark."""
+    return body.isalnum() and len(body) <= core.MAX_CHANNEL
 
 
 def seed(db) -> tuple:
@@ -470,6 +477,9 @@ def seed(db) -> tuple:
 
             if not body or len(body) > core.MAX_POST:
                 raise ValueError(f"bad mark in '{channel}': {raw!r}")
+
+            if lone(body):
+                raise ValueError(f"mark in '{channel}' is a lone word, which is a place: {raw!r}")
 
             ts = now - random.randrange(SPREAD_MS)
             rows.append((channel, person.key, person.name, person.hue, body, ts))

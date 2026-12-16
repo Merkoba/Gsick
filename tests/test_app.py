@@ -277,3 +277,11 @@ def test_seed_fills_the_site_and_can_be_repeated():
     data = client().get("/-/posts/soup").get_json()
     assert data["count"] == len(seed.MARKS["soup"])
     assert not any(p["mine"] for p in data["posts"])
+
+
+def test_seed_never_leaves_a_lone_word():
+    # A bare word in the box travels instead of posting, so no visitor could leave one.
+    assert seed.lone("soft")
+    assert not seed.lone("soft.")
+    assert not seed.lone("two words")
+    assert not any(seed.lone(core.clean_text(body)) for bodies in seed.MARKS.values() for body in bodies)
