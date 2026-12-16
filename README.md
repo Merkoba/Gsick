@@ -1,4 +1,4 @@
-# gsick
+# Gsick
 
 **Every word is a place.** Type a word, go there, leave one mark.
 
