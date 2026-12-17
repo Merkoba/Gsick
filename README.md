@@ -239,3 +239,8 @@ With the run script, `./run.sh admin stats` runs the same commands against its d
 
     ./scripts/check.sh          # ruff, with the rules in ruff.toml
     ./scripts/check.sh --fix    # also apply the safe fixes
+
+## License
+
+GNU Affero General Public License v3.0 — see [LICENSE](LICENSE). If you run a modified
+version as a public site, the AGPL asks you to offer its source to the people who use it.
